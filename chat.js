@@ -1,0 +1,123 @@
+// Turns raw Twitch / Kick chat data into items, and items into what gets said out loud.
+// Item: {p: "T"|"K", user, text} for a chat message, plus event: "words to announce" for subs, gifts, bits.
+
+const unescapeTag = v => v.replace(/\\(.)/g, (_, c) => ({ s: " ", ":": ";", r: "", n: " " }[c] ?? c));
+const subs = n => (n > 1 ? `${n} subs` : "a sub");
+const months = n => (n > 1 ? `, ${n} months total` : "");
+const plural = (n, one) => `${n} ${one}${n == 1 ? "" : "s"}`;
+
+const giftBombs = new Set(); // gift drops already announced. Twitch sends "gifted 5", then 5 single notices: skip the singles
+
+export function parseTwitch(line) {
+  const m = /^@(\S+) :(\S+) (PRIVMSG|USERNOTICE) #\S+(?: :(.*))?$/.exec(line);
+  if (!m) return null;
+  const t = Object.fromEntries(m[1].split(";").map(kv => {
+    const i = kv.indexOf("=");
+    return [kv.slice(0, i), unescapeTag(kv.slice(i + 1))];
+  }));
+  const user = t["display-name"] || t.login || m[2].split("!")[0];
+  const text = (m[4] || "").replace(/^\x01ACTION (.*)\x01$/, "$1").trim();
+  const item = { p: "T", user, text };
+
+  if (m[3] === "PRIVMSG") {
+    if (!t.bits) return text ? item : null;
+    item.event = `${user} has just sent ${plural(t.bits, "bit")}`;
+    item.text = text.replace(/(^|\s)[a-z]+\d+(?=\s|$)/gi, "").trim(); // drop "Cheer100" (shortcut: also drops words like "room101"; needs Twitch's cheer list to be exact)
+    return item;
+  }
+
+  const who = /^ananonymousgifter$/i.test(t.login) ? "Anonymous" : user;
+  const bomb = t["msg-param-community-gift-id"];
+  switch (t["msg-id"]) {
+    case "sub":
+    case "resub":
+      item.event = `${user} has just subbed${months(+t["msg-param-cumulative-months"])}`;
+      return item;
+    case "giftpaidupgrade":
+    case "anongiftpaidupgrade":
+    case "primepaidupgrade":
+      item.event = `${user} has just subbed`;
+      return item;
+    case "submysterygift":
+      if (bomb) giftBombs.add(bomb);
+      return { p: "T", user: who, text: "", event: `${who} gifted you ${subs(+t["msg-param-mass-gift-count"])}` };
+    case "subgift":
+      if (bomb && giftBombs.has(bomb)) return null;
+      return { p: "T", user: who, text: "", event: `${who} gifted you ${subs(1)}` };
+  }
+  return text ? item : null; // mod announcements, watch streaks: read like a normal message
+}
+
+const kickText = s => (s || "").replace(/\[emote:\d+:([^\]]*)\]/g, " $1 ").replace(/\s+/g, " ").trim();
+
+export function parseKick(raw) {
+  const e = JSON.parse(raw);
+  const d = typeof e.data === "string" && e.data ? JSON.parse(e.data) : e.data || {};
+  switch (e.event) {
+    case "App\\Events\\ChatMessageEvent": {
+      const text = kickText(d.content);
+      return text ? { p: "K", user: d.sender.username, text } : null;
+    }
+    case "App\\Events\\SubscriptionEvent":
+      return { p: "K", user: d.username, text: "", event: `${d.username} has just subbed${months(d.months)}` };
+    case "GiftedSubscriptionsEvent":
+    case "App\\Events\\GiftedSubscriptionsEvent": {
+      // big gifts arrive in chunks with the same id: announce once, with the full total
+      if (d.correlation_id && giftBombs.has(d.correlation_id)) return null;
+      giftBombs.add(d.correlation_id);
+      const who = d.gifter_username || "Anonymous";
+      return { p: "K", user: who, text: "", event: `${who} gifted you ${subs(d.gifted_total || d.gifted_usernames.length)}` };
+    }
+    case "KicksGifted": {
+      const who = d.sender.username;
+      return { p: "K", user: who, text: kickText(d.message), event: `${who} has just sent ${plural(d.gift.amount, "Kick")}` };
+    }
+  }
+  return null;
+}
+
+// The name rule: say the name only when the person talking changes.
+// Same name on Twitch and on Kick counts as two people. After an announcement the next message gets its name again.
+export function createTalker() {
+  let last = null;
+  return item => {
+    const text = item.text.replace(/https?:\/\/\S+/g, "link");
+    if (item.event) {
+      last = null;
+      return text ? `${item.event}: ${text}` : item.event;
+    }
+    const key = item.p + item.user.toLowerCase();
+    const same = key === last;
+    last = key;
+    return same ? text : `${item.user} says: ${text}`;
+  };
+}
+
+// Messages waiting to be read. Used by the page and by the PC radio.
+export function createLine() {
+  let waiting = [], current = null, paused = false, talker = createTalker();
+  const trim = () => { // after a pause: every sub, gift and bits, but only the 5 newest messages
+    const old = new Set(waiting.filter(i => !i.event).slice(0, -5));
+    waiting = waiting.filter(i => !old.has(i));
+  };
+  return {
+    get size() { return waiting.length; },
+    get paused() { return paused; },
+    push(item) { waiting.push(item); if (paused) trim(); },
+    take() { // the next words to say, or null
+      if (paused || !waiting.length) return null;
+      current = waiting.shift();
+      return talker(current);
+    },
+    done() { current = null; },
+    pause() {
+      if (paused) return;
+      paused = true;
+      if (current?.event) waiting.unshift(current); // a sub or gift that got cut off is read again later
+      current = null;
+      trim();
+    },
+    resume() { paused = false; talker = createTalker(); },
+    clear() { waiting = []; current = null; },
+  };
+}

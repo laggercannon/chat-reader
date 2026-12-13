@@ -1,0 +1,9 @@
+# Chat Reader
+
+Reads your Twitch and Kick chat out loud on your phone while you stream. It says a name only when the person talking changes, and announces subs, gifted subs, bits and Kicks.
+
+It only reads chat. No login, and it can't post anything.
+
+Open https://laggercannon.github.io/chat-reader/ in Safari, type your channel names, tap START, then Test.
+
+Not made by Twitch or Kick. Kick chat comes from the same feed kick.com uses, which could change.

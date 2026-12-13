@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="en-US">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Chat Reader</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="icon" href="icon.png">
+<meta name="theme-color" content="#0e0e12">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100dvh; display: flex; flex-direction: column; background: #0e0e12; color: #fff;
+    font: 19px/1.35 -apple-system, system-ui, sans-serif;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  header { display: flex; gap: 8px; padding: 10px; font-size: 15px; font-weight: 600; }
+  header span { flex: 1; padding: 6px 10px; border-radius: 8px; background: #5c1f1f; }
+  header span.on { background: #1d4d2b; }
+  #chat { flex: 1; overflow-y: auto; margin: 0; padding: 0 12px; list-style: none; }
+  #chat li { padding: 6px 0; overflow-wrap: anywhere; }
+  #chat b { margin-right: 6px; }
+  #chat .tag { display: inline-block; width: 1.5em; margin-right: 6px; border-radius: 5px; text-align: center; font-weight: 800; font-size: 15px; }
+  .T .tag { background: #9146ff; } .T b { color: #c7a4ff; }
+  .K .tag { background: #53fc18; color: #000; } .K b { color: #53fc18; }
+  #chat li.event { background: #4a3a00; border-radius: 8px; padding: 8px; margin: 4px 0; }
+  #chat li.note { color: #aaa; font-size: 15px; }
+  #waiting { min-height: 24px; text-align: center; font-size: 15px; color: #ffd24a; }
+  footer { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 8px 10px; }
+  button { min-height: 60px; border: 0; border-radius: 12px; font: inherit; font-weight: 700; background: #33333f; color: #fff; }
+  #start { background: #1f9d46; } #start.on { background: #b3261e; } #pause.on { background: #b07800; }
+  label { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 15px; }
+  input[type=checkbox] { flex: none; width: 24px; height: 24px; }
+  #names { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  #names label { grid-column: auto; display: block; }
+  #names input { width: 100%; min-height: 44px; margin-top: 4px; padding: 0 10px; border: 1px solid #666; border-radius: 8px; background: #1b1b22; color: #fff; font: inherit; font-size: 17px; }
+  #names[hidden] { display: none; }
+</style>
+</head>
+<body>
+<header><span id="sT" role="status">Twitch: off</span><span id="sK" role="status">Kick: off</span></header>
+<ul id="chat"></ul>
+<div id="waiting"></div>
+<footer>
+  <div id="names">
+    <label>Twitch name<input id="nT" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false"></label>
+    <label>Kick name<input id="nK" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false"></label>
+  </div>
+  <button id="start">START</button>
+  <button id="pause">PAUSE</button>
+  <button id="skip">Skip all</button>
+  <button id="test">Test</button>
+  <label><input type="checkbox" id="mic"> Voice control: say "pause chat" or "resume chat". Uses the mic, so keep it off if you stream from this phone</label>
+  <label><input type="checkbox" id="auto"> Pause by itself while people are talking (uses the mic too)</label>
+  <label><input type="checkbox" id="lock"> Try to keep reading when the phone is locked (experiment)</label>
+</footer>
+<script type="module">
+import { parseTwitch, parseKick, createLine } from "./chat.js";
+import { command, createTalkMeter } from "./voice.js";
+import { connectTwitch, connectKick, ME } from "./connect.js";
+
+// A link can fill in the names: ?twitch=name&kick=name
+const q = new URLSearchParams(location.search);
+// Radio mode (radio.mjs opens the page with ?radio): the PC makes the voice and this page only plays it,
+// because iPhones keep playing a live audio stream in other apps and when locked, but pause a talking page.
+const RADIO = q.has("radio");
+
+const $ = id => document.getElementById(id);
+let on = false;
+
+// ---------- screen ----------
+function row(cls, ...parts) {
+  const chat = $("chat"), atBottom = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 80;
+  const li = document.createElement("li");
+  li.className = cls;
+  li.append(...parts);
+  chat.append(li);
+  while (chat.children.length > 200) chat.firstChild.remove();
+  if (atBottom) chat.scrollTop = chat.scrollHeight;
+}
+function el(tag, cls, text) { const e = document.createElement(tag); e.className = cls; e.textContent = text; return e; }
+function receive(item) {
+  if (!item) return;
+  const tag = el("span", "tag", item.p);
+  if (item.event) row(item.p + " event", tag, item.event + (item.text ? ": " + item.text : ""));
+  else row(item.p, tag, el("b", "", item.user), item.text);
+  if (on && !RADIO) { line.push(item); next(); }
+}
+
+// ---------- voice: one at a time, the rest wait in line ----------
+const line = createLine();
+let speaking = null, stuck = 0;
+let paused = null; // null, "you" or "auto"
+let ownVoice = []; // what the reader said in the last 10 s, so the mic can ignore it
+
+function showLine() {
+  const why = { you: "PAUSED", auto: "Paused: people are talking" }[paused];
+  $("waiting").textContent = [why, line.size && line.size + " waiting"].filter(Boolean).join(" · ");
+  $("pause").textContent = paused ? "RESUME" : "PAUSE";
+  $("pause").className = paused ? "on" : "";
+}
+function next() {
+  const words = !speaking && line.take();
+  if (words) speak(words);
+  showLine();
+}
+function speak(words) {
+  const u = speaking = new SpeechSynthesisUtterance(words);
+  u.lang = "en-US";
+  const said = { words, until: Infinity };
+  ownVoice.push(said);
+  const done = () => { said.until = Date.now() + 10000; if (speaking !== u) return; clearTimeout(stuck); speaking = null; line.done(); next(); };
+  u.onend = u.onerror = done;
+  // iPhones sometimes never say "finished"; move on so the line can't freeze
+  stuck = setTimeout(() => { speechSynthesis.cancel(); done(); }, 5000 + words.length * 150);
+  speechSynthesis.speak(u);
+}
+function cutOff() {
+  clearTimeout(stuck);
+  speaking = null;
+  const now = Date.now();
+  for (const o of ownVoice) if (o.until === Infinity) o.until = now + 10000;
+  speechSynthesis.cancel();
+}
+function hush() { line.clear(); cutOff(); next(); }
+function pause(by) {
+  if (!on || paused === "you" || paused === by) return;
+  paused = by;
+  if (RADIO) radio.pause();
+  line.pause();
+  cutOff();
+  showLine();
+}
+function resume() {
+  if (!paused) return;
+  paused = null;
+  if (RADIO) radio.play();
+  line.resume();
+  next();
+}
+
+// ---------- radio mode: play the PC's voice ----------
+const radio = new Audio();
+const tellPC = what => fetch("do/" + what, { method: "POST", headers: { "X-Chat-Reader": "1" } })
+  .then(r => { if (!r.ok) throw 0; }).catch(() => row("note", "Can't reach the PC. Is it on, with Chat Radio running, and is Tailscale on?"));
+let lastTime = 0, lastMoved = 0;
+function tuneIn() { lastMoved = Date.now(); radio.src = "live/radio.m3u8?" + lastMoved; radio.play().catch(e => row("note", "Sound didn't start: " + e.message)); }
+if (RADIO) {
+  document.querySelector("link[rel=manifest]").remove(); // as a home screen app, iPhones cut the sound when locked
+  for (const id of ["mic", "auto", "lock"]) $(id).parentElement.remove();
+  // Pause and play also come from the lock screen, AirPods or Siri
+  radio.onpause = () => { if (on) { paused = "you"; tellPC("pause"); showLine(); } };
+  radio.onplay = () => {
+    if (!on) return;
+    if (paused) paused = null;
+    if (radio.seekable.length) radio.currentTime = Math.max(0, radio.seekable.end(radio.seekable.length - 1) - 3); // skip what piled up
+    tellPC("resume"); showLine();
+  };
+  setInterval(() => { // signal came back but the sound didn't: tune in again
+    if (!on || paused) return;
+    if (radio.currentTime !== lastTime) { lastTime = radio.currentTime; lastMoved = Date.now(); }
+    else if (Date.now() - lastMoved > 12000) tuneIn();
+  }, 3000);
+}
+
+// ---------- microphone: key phrases and conversations ----------
+const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+const meter = createTalkMeter();
+let mic = null, autoReady = true; // autoReady: after "resume chat" don't auto-pause again until it goes quiet
+const micWanted = () => on && !RADIO && ($("mic").checked || $("auto").checked);
+
+function listen() {
+  if (mic || !micWanted()) return;
+  if (!Recognition) return micOff("This browser can't listen for voice. Use Safari.");
+  const me = mic = new Recognition();
+  me.continuous = me.interimResults = true;
+  me.lang = "en-US";
+  meter.newSession();
+  me.onresult = e => {
+    if (mic !== me) return;
+    const now = Date.now(), heard = [...e.results].map(r => r[0].transcript).join(" ");
+    ownVoice = ownVoice.filter(o => o.until > now);
+    const own = ownVoice.map(o => o.words).join(" ");
+    const cmd = $("mic").checked && command(heard, own);
+    if (cmd) {
+      if (cmd === "off") pause("you");
+      else { autoReady = false; resume(); }
+      mic = null; me.abort(); setTimeout(listen, 300); // start fresh so the same words can't count twice
+      return;
+    }
+    meter.add(heard, now, own);
+  };
+  me.onerror = e => {
+    if (mic !== me) return;
+    if (e.error === "not-allowed") micOff("The mic isn't allowed. Turn it on for this page in Safari, then tick the box again.");
+    if (e.error === "service-not-allowed") micOff("Voice control doesn't work here. Open the link in Safari itself (not the home screen icon), and turn on Siri or Dictation in Settings.");
+  };
+  me.onend = () => { if (mic === me) { mic = null; setTimeout(listen, 300); } }; // phones stop listening every minute or so
+  try { me.start(); } catch (e) { mic = null; micOff("Voice control didn't start: " + e.message); }
+}
+function stopMic() { const old = mic; mic = null; old?.abort(); }
+function micOff(why) { stopMic(); $("mic").checked = $("auto").checked = false; if (paused === "auto") resume(); row("note", why); }
+if (!RADIO) $("mic").onchange = $("auto").onchange = () => {
+  if (!$("auto").checked && paused === "auto") resume();
+  micWanted() ? listen() : stopMic();
+};
+if (!RADIO) setInterval(() => {
+  const now = Date.now();
+  if (meter.quiet(now)) { autoReady = true; if (paused === "auto") resume(); }
+  else if ($("auto").checked && autoReady && meter.started(now)) pause("auto");
+}, 500);
+$("pause").onclick = () => { if (paused) { autoReady = false; resume(); } else pause("you"); };
+
+// ---------- connections ----------
+const hooks = {
+  onItem: receive,
+  onNote: t => row("note", t),
+  onStatus(label, ok, text) { const box = $("s" + label[0]); box.className = ok ? "on" : ""; box.textContent = `${label}: ${text}`; },
+};
+let twitch = null, kick = null;
+
+// Names are typed once and remembered on this phone. "kick.com/Bob", "@Bob" and "Bob" all work.
+const clean = v => v.trim().toLowerCase().replace(/[/?#]+$/, "").replace(/^.*[/@]/, "");
+const valid = v => /^[a-z0-9_-]{1,40}$/.test(v);
+for (const [id, key] of [["nT", "twitch"], ["nK", "kick"]]) $(id).value = q.get(key) ?? localStorage.getItem(key) ?? "";
+if (RADIO) { $("names").remove(); }
+
+async function kickIds(name) { // Kick wants numbers, not names. They never change, so remember them
+  const saved = localStorage.getItem("kick:" + name);
+  if (saved) return JSON.parse(saved);
+  const r = await fetch("https://kick.com/api/v2/channels/" + name);
+  if (r.status === 404) throw Error("There is no kick.com/" + name + ". Tap STOP and check the name.");
+  if (!r.ok) throw Error("Kick didn't answer (" + r.status + "). Tap STOP, then START to try again.");
+  const d = await r.json(), ids = [d.chatroom.id, d.id];
+  localStorage.setItem("kick:" + name, JSON.stringify(ids));
+  return ids;
+}
+async function connect() {
+  if (RADIO) {
+    twitch = connectTwitch(ME.twitch, hooks);
+    kick = connectKick(ME.kickRoom, ME.kickChannel, hooks);
+    return twitch.open(), kick.open();
+  }
+  const t = clean($("nT").value), k = clean($("nK").value);
+  localStorage.setItem("twitch", t); localStorage.setItem("kick", k);
+  if (t) (twitch = connectTwitch(t, hooks)).open();
+  if (!k) return;
+  hooks.onStatus("Kick", false, "connecting…");
+  try {
+    const ids = await kickIds(k);
+    if (on && !kick && clean($("nK").value) === k) (kick = connectKick(...ids, hooks)).open();
+  } catch (e) {
+    if (on) { hooks.onStatus("Kick", false, "not connected"); row("note", e instanceof TypeError ? "Couldn't reach Kick. Tap STOP, then START to try again." : e.message); }
+  }
+}
+function disconnect() {
+  twitch?.off(); kick?.off(); twitch = kick = null;
+  hooks.onStatus("Twitch", false, "off"); hooks.onStatus("Kick", false, "off");
+}
+
+setInterval(() => { twitch?.check(); kick?.check(); }, 5000);
+addEventListener("online", () => { twitch?.open(); kick?.open(); });
+addEventListener("offline", () => { if (on) row("note", "Phone signal lost. Messages sent while it's gone won't show here."); });
+
+// ---------- keep the screen on ----------
+let wake = null;
+async function keepAwake() {
+  try { if (on && !RADIO && document.visibilityState === "visible") wake = await navigator.wakeLock.request("screen"); }
+  catch { row("note", "Couldn't keep the screen on. Set Auto-Lock to Never in iPhone Settings > Display & Brightness."); }
+}
+let hiddenAt = 0;
+document.addEventListener("visibilitychange", () => {
+  if (!on) return;
+  if (document.hidden) { hiddenAt = Date.now(); return; }
+  row("note", `Back after ${Math.round((Date.now() - hiddenAt) / 1000)} s away.`);
+  keepAwake(); twitch?.check(); kick?.check(); next();
+});
+
+// A silent sound on repeat is the one trick that may stop iOS from pausing the page.
+const silence = new Audio(URL.createObjectURL(new Blob([wav()], { type: "audio/wav" })));
+silence.loop = true;
+function wav() {
+  const n = 8000, v = new DataView(new ArrayBuffer(44 + n)), s = (o, t) => [...t].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+  s(0, "RIFF"); v.setUint32(4, 36 + n, true); s(8, "WAVEfmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); s(36, "data"); v.setUint32(40, n, true);
+  for (let i = 0; i < n; i++) v.setUint8(44 + i, 128);
+  return v.buffer;
+}
+function lockMode() { on && $("lock")?.checked ? silence.play().catch(e => row("note", "Lock mode didn't start: " + e.message)) : silence.pause(); }
+if (!RADIO) $("lock").onchange = lockMode;
+
+// ---------- buttons ----------
+$("start").onclick = () => {
+  if (!on && !RADIO) {
+    const names = [$("nT"), $("nK")].map(n => clean(n.value)).filter(Boolean);
+    if (!names.length) return row("note", "Type your Twitch name, your Kick name, or both. Then tap START.");
+    if (!names.every(valid)) return row("note", "That name doesn't look right. Use only the channel name.");
+  }
+  on = !on;
+  $("start").textContent = on ? "STOP" : "START";
+  $("start").className = on ? "on" : "";
+  if (!RADIO) $("names").hidden = on;
+  paused = null;
+  line.resume();
+  hush();
+  lockMode();
+  on ? listen() : stopMic();
+  if (on) { if (RADIO) { tuneIn(); tellPC("start"); } else speak("Chat reader is on"); connect(); keepAwake(); }
+  else { radio.pause(); if (RADIO) tellPC("stop"); disconnect(); wake?.release(); wake = null; }
+};
+$("skip").onclick = () => { if (RADIO) tellPC("skip"); hush(); };
+$("test").onclick = async () => {
+  if (!on) $("start").click();
+  if (!on) return;
+  const { samples } = await import("./samples.js");
+  row("note", "Test: pretend messages, nobody really sent these");
+  if (RADIO) tellPC("test");
+  for (const s of samples) receive(s.twitch ? parseTwitch(s.twitch) : parseKick(s.kick));
+};
+</script>
+</body>
+</html>
