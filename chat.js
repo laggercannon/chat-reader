@@ -1,5 +1,7 @@
 // Turns raw Twitch / Kick chat data into items, and items into what gets said out loud.
-// Item: {p: "T"|"K", user, text} for a chat message, plus event: "words to announce" for subs, gifts, bits.
+// Item: {p: "T"|"K", user, text, emotes} for a chat message, plus event: "words to announce" for subs, gifts, bits.
+
+import { spoken } from "./emotes.js";
 
 const unescapeTag = v => v.replace(/\\(.)/g, (_, c) => ({ s: " ", ":": ";", r: "", n: " " }[c] ?? c));
 const subs = n => (n > 1 ? `${n} subs` : "a sub");
@@ -7,6 +9,16 @@ const months = n => (n > 1 ? `, ${n} months total` : "");
 const plural = (n, one) => `${n} ${one}${n == 1 ? "" : "s"}`;
 
 const giftBombs = new Set(); // gift drops already announced. Twitch sends "gifted 5", then 5 single notices: skip the singles
+
+// "25:0-4,12-16/1902:6-10" = which emote sits at which letters
+function twitchEmotes(tag, text) {
+  const letters = [...text], found = new Map();
+  for (const e of (tag || "").split("/").filter(Boolean)) {
+    const [id, places] = e.split(":"), [from, to] = places.split(",")[0].split("-");
+    found.set(letters.slice(+from, +to + 1).join(""), `https://static-cdn.jtvnw.net/emoticons/v2/${id}/default/dark/2.0`);
+  }
+  return found;
+}
 
 export function parseTwitch(line) {
   const m = /^@(\S+) :(\S+) (PRIVMSG|USERNOTICE) #\S+(?: :(.*))?$/.exec(line);
@@ -16,8 +28,8 @@ export function parseTwitch(line) {
     return [kv.slice(0, i), unescapeTag(kv.slice(i + 1))];
   }));
   const user = t["display-name"] || t.login || m[2].split("!")[0];
-  const text = (m[4] || "").replace(/^\x01ACTION (.*)\x01$/, "$1").trim();
-  const item = { p: "T", user, text };
+  const full = (m[4] || "").replace(/^\x01ACTION (.*)\x01$/, "$1"), text = full.trim();
+  const item = { p: "T", user, text, emotes: twitchEmotes(t.emotes, full) };
 
   if (m[3] === "PRIVMSG") {
     if (!t.bits) return text ? item : null;
@@ -50,13 +62,15 @@ export function parseTwitch(line) {
 
 const kickText = s => (s || "").replace(/\[emote:\d+:([^\]]*)\]/g, " $1 ").replace(/\s+/g, " ").trim();
 
+const kickEmotes = s => new Map([...(s || "").matchAll(/\[emote:(\d+):([^\]]*)\]/g)].map(e => [e[2], `https://files.kick.com/emotes/${e[1]}/fullsize`]));
+
 export function parseKick(raw) {
   const e = JSON.parse(raw);
   const d = typeof e.data === "string" && e.data ? JSON.parse(e.data) : e.data || {};
   switch (e.event) {
     case "App\\Events\\ChatMessageEvent": {
       const text = kickText(d.content);
-      return text ? { p: "K", user: d.sender.username, text } : null;
+      return text ? { p: "K", user: d.sender.username, text, emotes: kickEmotes(d.content) } : null;
     }
     case "App\\Events\\SubscriptionEvent":
       return { p: "K", user: d.username, text: "", event: `${d.username} has just subbed${months(d.months)}` };
@@ -70,7 +84,7 @@ export function parseKick(raw) {
     }
     case "KicksGifted": {
       const who = d.sender.username;
-      return { p: "K", user: who, text: kickText(d.message), event: `${who} has just sent ${plural(d.gift.amount, "Kick")}` };
+      return { p: "K", user: who, text: kickText(d.message), emotes: kickEmotes(d.message), event: `${who} has just sent ${plural(d.gift.amount, "Kick")}` };
     }
   }
   return null;
@@ -81,7 +95,7 @@ export function parseKick(raw) {
 export function createTalker() {
   let last = null;
   return item => {
-    const text = item.text.replace(/https?:\/\/\S+/g, "link");
+    const text = spoken(item).replace(/https?:\/\/\S+/g, "link");
     if (item.event) {
       last = null;
       return text ? `${item.event}: ${text}` : item.event;
@@ -103,7 +117,10 @@ export function createLine() {
   return {
     get size() { return waiting.length; },
     get paused() { return paused; },
-    push(item) { waiting.push(item); if (paused) trim(); },
+    push(item) {
+      if (!item.event && !spoken(item)) return; // only emotes: nothing to say
+      waiting.push(item); if (paused) trim();
+    },
     take() { // the next words to say, or null
       if (paused || !waiting.length) return null;
       current = waiting.shift();

@@ -14,14 +14,15 @@
     font: 19px/1.35 -apple-system, system-ui, sans-serif;
     padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
   header { display: flex; gap: 8px; padding: 10px; font-size: 15px; font-weight: 600; }
-  header span { flex: 1; padding: 6px 10px; border-radius: 8px; background: #5c1f1f; }
-  header span.on { background: #1d4d2b; }
+  .logo { width: 20px; height: 20px; vertical-align: -4px; margin-right: 7px; fill: currentColor; }
+  header div { flex: 1; padding: 6px 10px; border-radius: 8px; background: #5c1f1f; }
+  header div.on { background: #1d4d2b; }
   #chat { flex: 1; overflow-y: auto; margin: 0; padding: 0 12px; list-style: none; }
   #chat li { padding: 6px 0; overflow-wrap: anywhere; }
   #chat b { margin-right: 6px; }
-  #chat .tag { display: inline-block; width: 1.5em; margin-right: 6px; border-radius: 5px; text-align: center; font-weight: 800; font-size: 15px; }
-  .T .tag { background: #9146ff; } .T b { color: #c7a4ff; }
-  .K .tag { background: #53fc18; color: #000; } .K b { color: #53fc18; }
+  #chat img { height: 30px; vertical-align: middle; }
+  .T .logo { color: #a970ff; } .T b { color: #c7a4ff; }
+  .K .logo { color: #53fc18; } .K b { color: #53fc18; }
   #chat li.event { background: #4a3a00; border-radius: 8px; padding: 8px; margin: 4px 0; }
   #chat li.note { color: #aaa; font-size: 15px; }
   #waiting { min-height: 24px; text-align: center; font-size: 15px; color: #ffd24a; }
@@ -37,7 +38,11 @@
 </style>
 </head>
 <body>
-<header><span id="sT" role="status">Twitch: off</span><span id="sK" role="status">Kick: off</span></header>
+<svg style="display:none"><symbol id="logoT" viewBox="0 0 24 24"><path d="M11.571 4.714h1.715v5.143H11.57zm4.715 0H18v5.143h-1.714zM6 0L1.714 4.286v15.428h5.143V24l4.286-4.286h3.428L22.286 12V0zm14.571 11.143l-3.428 3.428h-3.429l-3 3v-3H6.857V1.714h13.714Z"/></symbol><symbol id="logoK" viewBox="0 0 24 24"><path d="M1.333 0h8v5.333H12V2.667h2.667V0h8v8H20v2.667h-2.667v2.666H20V16h2.667v8h-8v-2.667H12v-2.666H9.333V24h-8Z"/></symbol></svg>
+<header>
+  <div id="sT"><svg class="logo" aria-hidden="true"><use href="#logoT"/></svg><span role="status">Twitch: off</span></div>
+  <div id="sK"><svg class="logo" aria-hidden="true"><use href="#logoK"/></svg><span role="status">Kick: off</span></div>
+</header>
 <ul id="chat"></ul>
 <div id="waiting"></div>
 <footer>
@@ -55,6 +60,7 @@
 </footer>
 <script type="module">
 import { parseTwitch, parseKick, createLine } from "./chat.js";
+import { parts } from "./emotes.js";
 import { command, createTalkMeter } from "./voice.js";
 import { connectTwitch, connectKick, ME } from "./connect.js";
 
@@ -78,11 +84,23 @@ function row(cls, ...parts) {
   if (atBottom) chat.scrollTop = chat.scrollHeight;
 }
 function el(tag, cls, text) { const e = document.createElement(tag); e.className = cls; e.textContent = text; return e; }
+function logo(p) {
+  const svg = document.querySelector("#s" + p + " svg").cloneNode(true);
+  svg.removeAttribute("aria-hidden"); svg.setAttribute("role", "img"); svg.setAttribute("aria-label", p === "T" ? "Twitch" : "Kick");
+  return svg;
+}
+function picture({ word, picture }) {
+  const img = new Image();
+  img.alt = img.title = word;
+  img.onerror = () => img.replaceWith(word);
+  img.src = picture;
+  return img;
+}
 function receive(item) {
   if (!item) return;
-  const tag = el("span", "tag", item.p);
-  if (item.event) row(item.p + " event", tag, item.event + (item.text ? ": " + item.text : ""));
-  else row(item.p, tag, el("b", "", item.user), item.text);
+  const message = parts(item).map(p => (typeof p === "string" ? p : picture(p)));
+  if (item.event) row(item.p + " event", logo(item.p), item.event + (item.text ? ": " : ""), ...message);
+  else row(item.p, logo(item.p), el("b", "", item.user), ...message);
   if (on && !RADIO) { line.push(item); next(); }
 }
 
@@ -214,7 +232,7 @@ $("pause").onclick = () => { if (paused) { autoReady = false; resume(); } else p
 const hooks = {
   onItem: receive,
   onNote: t => row("note", t),
-  onStatus(label, ok, text) { const box = $("s" + label[0]); box.className = ok ? "on" : ""; box.textContent = `${label}: ${text}`; },
+  onStatus(label, ok, text) { const box = $("s" + label[0]); box.className = ok ? "on" : ""; box.lastElementChild.textContent = `${label}: ${text}`; },
 };
 let twitch = null, kick = null;
 
@@ -226,18 +244,18 @@ if (RADIO) { $("names").remove(); }
 
 async function kickIds(name) { // Kick wants numbers, not names. They never change, so remember them
   const saved = localStorage.getItem("kick:" + name);
-  if (saved) return JSON.parse(saved);
+  if (saved && JSON.parse(saved).length === 3) return JSON.parse(saved);
   const r = await fetch("https://kick.com/api/v2/channels/" + name);
   if (r.status === 404) throw Error("There is no kick.com/" + name + ". Tap STOP and check the name.");
   if (!r.ok) throw Error("Kick didn't answer (" + r.status + "). Tap STOP, then START to try again.");
-  const d = await r.json(), ids = [d.chatroom.id, d.id];
+  const d = await r.json(), ids = [d.chatroom.id, d.id, d.user_id];
   localStorage.setItem("kick:" + name, JSON.stringify(ids));
   return ids;
 }
 async function connect() {
   if (RADIO) {
     twitch = connectTwitch(ME.twitch, hooks);
-    kick = connectKick(ME.kickRoom, ME.kickChannel, hooks);
+    kick = connectKick(ME.kickRoom, ME.kickChannel, ME.kickUser, hooks);
     return twitch.open(), kick.open();
   }
   const t = clean($("nT").value), k = clean($("nK").value);

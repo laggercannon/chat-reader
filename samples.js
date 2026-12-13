@@ -12,8 +12,10 @@ const all = [
   [tw("Person2", "What are you doing today?"), "Person2 says: What are you doing today?"],
   [tw("itsprovisionzz", "Hello again"), "itsprovisionzz says: Hello again"],
   [kc("Itsprovisionzz", "Hi from Kick"), "Itsprovisionzz says: Hi from Kick"],
-  [kc("Itsprovisionzz", "Still me on Kick [emote:37230:POLICE]"), "Still me on Kick POLICE"],
+  [kc("Itsprovisionzz", "Still me on Kick [emote:37230:POLICE]"), "Still me on Kick"],
   [tw("itsprovisionzz", "Back on Twitch"), "itsprovisionzz says: Back on Twitch"],
+  // Emotes and emojis are shown, not read
+  [tw("itsprovisionzz", "nice Kappa one 😂🔥", "emotes=25:5-9;"), "nice one"],
   // Twitch subs, gifts, bits
   [notice("TwitchFan", "sub", "msg-param-cumulative-months=1;"), "TwitchFan has just subbed"],
   [notice("TwitchFan", "resub", "msg-param-cumulative-months=5;", "love the stream"), "TwitchFan has just subbed, 5 months total: love the stream"],

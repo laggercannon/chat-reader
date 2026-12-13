@@ -1,7 +1,8 @@
 // Read-only connections to Twitch and Kick chat that reconnect by themselves. Used by the page and by the PC radio.
 import { parseTwitch, parseKick } from "./chat.js";
+import { loadTwitchEmotes, loadKickEmotes } from "./emotes.js";
 
-export const ME = { twitch: "itsprovisionzz", kickRoom: "4011621", kickChannel: "4022391" }; // kick.com/itsprovisionzz
+export const ME = { twitch: "itsprovisionzz", kickRoom: "4011621", kickChannel: "4022391", kickUser: "4101437" }; // kick.com/itsprovisionzz
 // shortcut: Kick's public key is fixed here because Kick won't give it to other websites; update it if Kick shows "key changed"
 const KICK_URL = "wss://ws-us2.pusher.com/app/34bf7a0ff419a2a775b9?protocol=7&client=js&version=8.4.0&flash=false";
 
@@ -47,19 +48,20 @@ export const connectTwitch = (name, hooks) => connection("Twitch", hooks, "wss:/
   (data, c) => {
     for (const l of data.split("\r\n")) {
       if (l.startsWith("PING")) c.send("PONG" + l.slice(4));
-      else if (/ ROOMSTATE #/.test(l)) c.up();
+      else if (/ ROOMSTATE #/.test(l)) { c.up(); loadTwitchEmotes(/[@;]room-id=(\d+)/.exec(l)?.[1]); }
       else if (/^:\S+ RECONNECT/.test(l)) c.open();
       else hooks.onItem(parseTwitch(l));
     }
   });
 
-export const connectKick = (room, channel, hooks) => connection("Kick", hooks, KICK_URL, () => {}, '{"event":"pusher:ping","data":{}}',
+export const connectKick = (room, channel, user, hooks) => connection("Kick", hooks, KICK_URL, () => {}, '{"event":"pusher:ping","data":{}}',
   (data, c) => {
     const e = JSON.parse(data);
-    if (e.event === "pusher:connection_established")
+    if (e.event === "pusher:connection_established") {
+      loadKickEmotes(user);
       for (const ch of [`chatrooms.${room}.v2`, `chatroom_${room}`, `channel_${channel}`]) // chat + subs, gifted subs, Kicks
         c.send(JSON.stringify({ event: "pusher:subscribe", data: { auth: "", channel: ch } }));
-    else if (e.event === "pusher_internal:subscription_succeeded") c.up();
+    } else if (e.event === "pusher_internal:subscription_succeeded") c.up();
     else if (e.event === "pusher:error" && e.data?.code === 4001) c.problem("Kick changed something, so its chat can't load. The Chat Reader needs an update.");
     else hooks.onItem(parseKick(data));
   });
