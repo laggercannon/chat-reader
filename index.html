@@ -234,7 +234,7 @@ const hooks = {
   onNote: t => row("note", t),
   onStatus(label, ok, text) { const box = $("s" + label[0]); box.className = ok ? "on" : ""; box.lastElementChild.textContent = `${label}: ${text}`; },
 };
-let twitch = null, kick = null;
+let twitch = null, kick = null, visit = 0;
 
 // Names are typed once and remembered on this phone. "kick.com/Bob", "@Bob" and "Bob" all work.
 const clean = v => v.trim().toLowerCase().replace(/[/?#]+$/, "").replace(/^.*[/@]/, "");
@@ -246,8 +246,8 @@ async function kickIds(name) { // Kick wants numbers, not names. They never chan
   const saved = localStorage.getItem("kick:" + name);
   if (saved && JSON.parse(saved).length === 3) return JSON.parse(saved);
   const r = await fetch("https://kick.com/api/v2/channels/" + name);
-  if (r.status === 404) throw Error("There is no kick.com/" + name + ". Tap STOP and check the name.");
-  if (!r.ok) throw Error("Kick didn't answer (" + r.status + "). Tap STOP, then START to try again.");
+  if (r.status === 404) return null;
+  if (!r.ok) throw Error("Kick answered " + r.status);
   const d = await r.json(), ids = [d.chatroom.id, d.id, d.user_id];
   localStorage.setItem("kick:" + name, JSON.stringify(ids));
   return ids;
@@ -263,11 +263,18 @@ async function connect() {
   if (t) (twitch = connectTwitch(t, hooks)).open();
   if (!k) return;
   hooks.onStatus("Kick", false, "connecting…");
-  try {
-    const ids = await kickIds(k);
-    if (on && !kick && clean($("nK").value) === k) (kick = connectKick(...ids, hooks)).open();
-  } catch (e) {
-    if (on) { hooks.onStatus("Kick", false, "not connected"); row("note", e instanceof TypeError ? "Couldn't reach Kick. Tap STOP, then START to try again." : e.message); }
+  const mine = ++visit;
+  while (on && mine === visit) { // keep trying until Kick answers or STOP is tapped
+    try {
+      const ids = await kickIds(k);
+      if (!on || mine !== visit) return;
+      if (ids) return (kick = connectKick(...ids, hooks)).open();
+      hooks.onStatus("Kick", false, "not found");
+      return row("note", "There is no kick.com/" + k + ". Tap STOP and check the name.");
+    } catch (e) {
+      console.warn("Kick name lookup", e);
+      await new Promise(r => setTimeout(r, 5000));
+    }
   }
 }
 function disconnect() {
