@@ -1,5 +1,6 @@
 // Turns raw Twitch / Kick chat data into items, and items into what gets said out loud.
-// Item: {p: "T"|"K", user, text, emotes} for a chat message, plus event: "words to announce" for subs, gifts, bits.
+// Item: {p: "T"|"K", user, text, emotes} for a chat message, plus event: "words to announce" for subs, gifts, bits,
+// and sent: when it was typed (ms), if the site tells us.
 
 import { spoken } from "./emotes.js";
 
@@ -29,7 +30,7 @@ export function parseTwitch(line) {
   }));
   const user = t["display-name"] || t.login || m[2].split("!")[0];
   const full = (m[4] || "").replace(/^\x01ACTION (.*)\x01$/, "$1"), text = full.trim();
-  const item = { p: "T", user, text, emotes: twitchEmotes(t.emotes, full) };
+  const item = { p: "T", user, text, emotes: twitchEmotes(t.emotes, full), sent: +t["tmi-sent-ts"] };
 
   if (m[3] === "PRIVMSG") {
     if (!t.bits) return text ? item : null;
@@ -70,7 +71,7 @@ export function parseKick(raw) {
   switch (e.event) {
     case "App\\Events\\ChatMessageEvent": {
       const text = kickText(d.content);
-      return text ? { p: "K", user: d.sender.username, text, emotes: kickEmotes(d.content) } : null;
+      return text ? { p: "K", user: d.sender.username, text, emotes: kickEmotes(d.content), sent: Date.parse(d.created_at) } : null;
     }
     case "App\\Events\\SubscriptionEvent":
       return { p: "K", user: d.username, text: "", event: `${d.username} has just subbed${months(d.months)}` };
@@ -92,15 +93,17 @@ export function parseKick(raw) {
 
 // The name rule: say the name only when the person talking changes.
 // Same name on Twitch and on Kick counts as two people. After an announcement the next message gets its name again.
+// Only the start of a very long message is read (one bot message can take 25 s and hold up everyone else).
 // names() false = never say it. Subs, gifts and bits always keep the name.
 export function createTalker(names = () => true) {
   let last = null;
   return item => {
-    const text = spoken(item).replace(/https?:\/\/\S+/g, "link");
+    let text = spoken(item).replace(/https?:\/\/\S+/g, "link");
     if (item.event) {
       last = null;
       return text ? `${item.event}: ${text}` : item.event;
     }
+    if (text.length > 120) text = text.slice(0, 120).replace(/\s+\S*$/, "");
     if (!names()) { last = null; return text; }
     const key = item.p + item.user.toLowerCase();
     const same = key === last;
@@ -110,7 +113,11 @@ export function createTalker(names = () => true) {
 }
 
 // Messages waiting to be read. Used by the page and by the PC radio.
-export function createLine() {
+// It stays close to live: reads faster when messages pile up, and skips chat older than 10 s (it's still on screen).
+// Subs, gifts and bits are never skipped.
+const TOO_OLD = 10000;
+export function createLine(clock = Date.now) {
+  let clockGap = Infinity; // phone clock minus the site's clock, so a phone with the wrong time doesn't skip everything
   let waiting = [], current = null, paused = false, names = true, talker = createTalker(() => names);
   const trim = () => { // after a pause: every sub, gift and bits, but only the 5 newest messages
     const old = new Set(waiting.filter(i => !i.event).slice(0, -5));
@@ -122,13 +129,22 @@ export function createLine() {
     set names(v) { names = v; },
     push(item) {
       if (!item.event && !spoken(item)) return; // only emotes: nothing to say
+      const now = clock();
+      item.at = now;
+      if (item.sent) { // messages held back while the phone was in another app arrive late: count from when they were typed
+        clockGap = Math.min(clockGap, now - item.sent);
+        item.at = item.sent + clockGap;
+      }
       waiting.push(item); if (paused) trim();
     },
     take() { // the next words to say, or null
-      if (paused || !waiting.length) return null;
+      if (paused) return null;
+      waiting = waiting.filter(i => i.event || clock() - i.at < TOO_OLD);
+      if (!waiting.length) return null;
       current = waiting.shift();
       return talker(current);
     },
+    get speed() { return Math.min(1.5, 1.1 + waiting.length * 0.1); }, // ask after take()
     done() { current = null; },
     pause() {
       if (paused) return;
@@ -137,7 +153,10 @@ export function createLine() {
       current = null;
       trim();
     },
-    resume() { paused = false; talker = createTalker(() => names); },
+    resume() {
+      for (const i of waiting) i.at = clock(); // what was kept during the pause still gets read
+      paused = false; talker = createTalker(() => names);
+    },
     clear() { waiting = []; current = null; },
   };
 }

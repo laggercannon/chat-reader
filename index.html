@@ -57,7 +57,7 @@
   <label><input type="checkbox" id="say"> Say who is talking (subs and gifts always say the name)</label>
   <label><input type="checkbox" id="mic"> Voice control: say "pause chat" or "resume chat". Uses the mic, so keep it off if you stream from this phone</label>
   <label><input type="checkbox" id="auto"> Pause by itself while people are talking (uses the mic too)</label>
-  <label><input type="checkbox" id="lock"> Try to keep reading when the phone is locked (experiment)</label>
+  <label><input type="checkbox" id="lock"> Try to keep reading in other apps and when the phone is locked (experiment)</label>
 </footer>
 <script type="module">
 import { parseTwitch, parseKick, createLine } from "./chat.js";
@@ -102,6 +102,7 @@ function receive(item) {
   const message = parts(item).map(p => (typeof p === "string" ? p : picture(p)));
   if (item.event) row(item.p + " event", logo(item.p), item.event + (item.text ? ": " : ""), ...message);
   else row(item.p, logo(item.p), el("b", "", item.user), ...message);
+  if (document.hidden) away.came++;
   if (on && !RADIO) { line.push(item); next(); }
 }
 
@@ -129,9 +130,10 @@ function next() {
 function speak(words) {
   const u = speaking = new SpeechSynthesisUtterance(words);
   u.lang = "en-US";
+  u.rate = line.speed;
   const said = { words, until: Infinity };
   ownVoice.push(said);
-  const done = () => { said.until = Date.now() + 10000; if (speaking !== u) return; clearTimeout(stuck); speaking = null; line.done(); next(); };
+  const done = () => { if (document.hidden) away.read++; said.until = Date.now() + 10000; if (speaking !== u) return; clearTimeout(stuck); speaking = null; line.done(); next(); };
   u.onend = u.onerror = done;
   // iPhones sometimes never say "finished"; move on so the line can't freeze
   stuck = setTimeout(() => { speechSynthesis.cancel(); done(); }, 5000 + words.length * 150);
@@ -298,10 +300,11 @@ async function keepAwake() {
   catch { row("note", "Couldn't keep the screen on. Set Auto-Lock to Never in iPhone Settings > Display & Brightness."); }
 }
 let hiddenAt = 0;
+const away = { came: 0, read: 0 }; // shows if the phone let us work in another app
 document.addEventListener("visibilitychange", () => {
   if (!on) return;
-  if (document.hidden) { hiddenAt = Date.now(); return; }
-  row("note", `Back after ${Math.round((Date.now() - hiddenAt) / 1000)} s away.`);
+  if (document.hidden) { hiddenAt = Date.now(); away.came = away.read = 0; return; }
+  row("note", `Back after ${Math.round((Date.now() - hiddenAt) / 1000)} s away. Messages that came in: ${away.came}.` + (RADIO ? "" : ` Read out loud: ${away.read}.`));
   keepAwake(); twitch?.check(); kick?.check(); next();
 });
 

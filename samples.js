@@ -1,5 +1,5 @@
 // Pretend messages in Twitch's and Kick's real format. Used by the Test button and by test.mjs.
-const tw = (user, text, extra = "") => ({ twitch: `@badge-info=;badges=;color=#0000FF;display-name=${user};emotes=;id=x;mod=0;${extra}room-id=1;tmi-sent-ts=1;user-id=1 :${user.toLowerCase()}!u@u.tmi.twitch.tv PRIVMSG #itsprovisionzz :${text}` });
+const tw = (user, text, extra = "") => ({ twitch: `@badge-info=;badges=;color=#0000FF;display-name=${user};emotes=;id=x;mod=0;${extra}room-id=1;user-id=1 :${user.toLowerCase()}!u@u.tmi.twitch.tv PRIVMSG #itsprovisionzz :${text}` });
 const notice = (user, id, extra = "", text = "") => ({ twitch: `@badge-info=;badges=;color=;display-name=${user};emotes=;id=x;login=${user.toLowerCase()};mod=0;msg-id=${id};${extra}room-id=1;system-msg=x;user-id=1 :tmi.twitch.tv USERNOTICE #itsprovisionzz${text && " :" + text}` });
 const ki = (event, channel, data) => ({ kick: JSON.stringify({ event, data: JSON.stringify(data), channel }) });
 const kc = (user, content) => ki("App\\Events\\ChatMessageEvent", "chatrooms.4011621.v2", { id: "x", chatroom_id: 4011621, content, type: "message", sender: { id: 1, username: user, slug: user.toLowerCase(), identity: { color: "#FF2C56", badges: [] } } });
