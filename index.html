@@ -7,57 +7,115 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="icon" href="icon.png">
-<meta name="theme-color" content="#0e0e12">
+<meta name="theme-color" content="#e7eaed">
+<meta name="theme-color" content="#2d343c" media="(prefers-color-scheme: dark)">
 <style>
+  /* Look: Pro's video captions. The line being read sits in the band like a caption (same font, white with a black outline).
+     Everything else is plain, so the band's colour means something: purple = Twitch, green = Kick, gold = subs, gifts and bits, red = paused. */
+  @font-face { font-family: Caption; src: url(caption.woff) format("woff"); font-display: swap; } /* Montserrat Black, see font-license.txt */
+  :root {
+    --page: #ffffff; --panel: #e7eaed; --line: #c6ccd2; --edge: #77818b; --ink: #15191d; --mute: #525c66; --on-ink: #ffffff;
+    --twitch: #9146ff; --kick: #53fc18; --gold: #ffc21a; --red: #d62b1f;
+    --twitch-name: #6b21d8; --kick-name: #1b7300; --bad: #b81d12; --paid: #ffebb0;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --page: #1f242a; --panel: #2d343c; --line: #46505a; --edge: #8a95a0; --ink: #f3f5f7; --mute: #b0bac4; --on-ink: #15191d;
+      --twitch-name: #cbaaff; --kick-name: #6dff38; --bad: #ff9a8c; --paid: #54430f;
+      color-scheme: dark;
+    }
+  }
   * { box-sizing: border-box; }
-  body { margin: 0; height: 100dvh; display: flex; flex-direction: column; background: #0e0e12; color: #fff;
-    font: 19px/1.35 -apple-system, system-ui, sans-serif;
+  [hidden] { display: none !important; }
+  body { margin: 0; height: 100dvh; display: flex; flex-direction: column; background: var(--page); color: var(--ink);
+    font: 19px/1.35 "Avenir Next", "Segoe UI", system-ui, sans-serif; -webkit-text-size-adjust: 100%;
     padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
-  header { display: flex; gap: 8px; padding: 10px; font-size: 15px; font-weight: 600; }
-  .logo { width: 20px; height: 20px; vertical-align: -4px; margin-right: 7px; fill: currentColor; }
-  header div { flex: 1; padding: 6px 10px; border-radius: 8px; background: #5c1f1f; }
-  header div.on { background: #1d4d2b; }
-  #chat { flex: 1; overflow-y: auto; margin: 0; padding: 0 12px; list-style: none; }
-  #chat li { padding: 6px 0; overflow-wrap: anywhere; }
-  #chat b { margin-right: 6px; }
+  :focus-visible { outline: 3px solid var(--twitch); outline-offset: 2px; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .logo { width: 20px; height: 20px; fill: currentColor; flex: none; }
+  .T .logo, #sT .logo { color: var(--twitch-name); } .K .logo, #sK .logo { color: var(--kick-name); }
+
+  header { display: flex; align-items: center; gap: 16px; padding: 4px 4px 4px 14px; background: var(--panel); font-size: 15px; }
+  header div { display: flex; align-items: center; gap: 7px; color: var(--mute); }
+  header div.on { color: var(--ink); } header div.bad { color: var(--bad); font-weight: 600; }
+  header button { margin-left: auto; min-height: 44px; padding: 0 12px; background: none; font-size: 15px; }
+
+  #chat { flex: 1; min-height: 0; overflow-y: auto; margin: 0; padding: 6px 0; list-style: none; }
+  #chat li { position: relative; padding: 5px 14px 5px 44px; overflow-wrap: anywhere; }
+  #chat .logo { position: absolute; left: 14px; top: 8px; }
+  #chat b { margin-right: 7px; }
   #chat img { height: 30px; vertical-align: middle; }
-  .T .logo { color: #a970ff; } .T b { color: #c7a4ff; }
-  .K .logo { color: #53fc18; } .K b { color: #53fc18; }
-  #chat li.event { background: #4a3a00; border-radius: 8px; padding: 8px; margin: 4px 0; }
-  #chat li.note { color: #aaa; font-size: 15px; }
-  #waiting { min-height: 24px; text-align: center; font-size: 15px; color: #ffd24a; }
-  footer { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 8px 10px; }
-  button { min-height: 60px; border: 0; border-radius: 12px; font: inherit; font-weight: 700; background: #33333f; color: #fff; }
-  #start { background: #1f9d46; } #start.on { background: #b3261e; } #pause.on { background: #b07800; }
-  label { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 15px; }
-  input[type=checkbox] { flex: none; width: 24px; height: 24px; }
-  #names { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  #names label { grid-column: auto; display: block; }
-  #names input { width: 100%; min-height: 44px; margin-top: 4px; padding: 0 10px; border: 1px solid #666; border-radius: 8px; background: #1b1b22; color: #fff; font: inherit; font-size: 17px; }
-  #names[hidden] { display: none; }
+  .T b { color: var(--twitch-name); } .K b { color: var(--kick-name); }
+  #chat li.event { background: var(--paid); font-weight: 600; padding-block: 9px; margin: 4px 0; }
+  #chat li.event .logo { color: inherit; top: 12px; }
+  #chat li.note { padding-left: 14px; color: var(--mute); font-size: 15px; }
+
+  #band { flex: none; position: relative; height: 136px; padding: 10px 14px; display: flex; flex-direction: column; justify-content: center; gap: 4px;
+    overflow: hidden; background: var(--panel); transition: background-color .12s; }
+  #band.off { background: linear-gradient(100deg, var(--twitch) 50%, var(--kick) 50%); }
+  #band.T { background: #7f33f0; } #band.K { background: var(--kick); } #band.paid { background: var(--gold); } #band.paused { background: var(--red); }
+  #band .who { display: flex; align-items: center; gap: 7px; padding-right: 90px; font-size: 16px; font-weight: 700; color: var(--ink); }
+  #band .who span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #band .who .logo { color: inherit; }
+  #band.T .who, #band.T #waiting, #band.paused #waiting { color: #fff; } #band:is(.K, .paid) :is(.who, #waiting) { color: #15191d; }
+  #band p { margin: 0; font: 33px/1.12 Caption, "Arial Black", sans-serif; color: #fff; -webkit-text-stroke: 6px #000; paint-order: stroke fill; stroke-linejoin: round;
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; padding: 3px; margin: -3px; animation: pop .14s ease-out; }
+  #band p.long { font-size: 23px; -webkit-text-stroke-width: 5px; -webkit-line-clamp: 3; }
+  #band p img { height: 1em; vertical-align: -.12em; }
+  #waiting { position: absolute; top: 10px; right: 14px; font-size: 15px; font-weight: 600; }
+  @keyframes pop { from { transform: scale(.9); } }
+  @media (prefers-reduced-motion: reduce) { #band, #band p { animation: none; transition: none; } }
+
+  #settings { flex: 0 1 auto; min-height: 0; max-height: 52dvh; overflow-y: auto; padding: 4px 14px 8px; border-bottom: 1px solid var(--line); font-size: 17px; }
+  #settings label { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 52px; padding: 6px 0; }
+  #settings label + label, #names + label { border-top: 1px solid var(--line); }
+  #settings small { display: block; color: var(--mute); font-size: 14px; }
+  #names { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 6px 0 12px; }
+  #settings #names label { display: block; border: 0; padding: 0; }
+  #settings input:not([type=checkbox]), select { width: 100%; min-height: 44px; padding: 0 10px; border: 1px solid var(--edge); border-radius: 6px; background: var(--page); color: var(--ink); font: inherit; }
+  select { flex: 0 1 68%; min-width: 0; }
+  input[type=checkbox] { flex: none; width: 28px; height: 28px; margin: 0; accent-color: var(--twitch); }
+
+  body:not(.live) #chat:empty { display: none; } /* nothing to show yet: the band moves up */
+  #chat:empty ~ #settings { flex: 1; max-height: none; }
+
+  button { min-height: 48px; border: 0; border-radius: 10px; font: inherit; font-weight: 700; background: var(--panel); color: var(--ink); cursor: pointer; }
+  button:active { transform: scale(.98); }
+  #test { width: 100%; margin-top: 6px; }
+  footer { display: grid; gap: 8px; padding: 10px 14px; }
+  footer button { min-height: 64px; }
+  #pause, body:not(.live) #start { background: var(--ink); color: var(--on-ink); font-size: 21px; }
+  body.live footer { grid-template-columns: 2fr 1fr 1fr; }
+  body:not(.live) :is(#pause, #skip) { display: none; }
 </style>
 </head>
 <body>
 <svg style="display:none"><symbol id="logoT" viewBox="0 0 24 24"><path d="M11.571 4.714h1.715v5.143H11.57zm4.715 0H18v5.143h-1.714zM6 0L1.714 4.286v15.428h5.143V24l4.286-4.286h3.428L22.286 12V0zm14.571 11.143l-3.428 3.428h-3.429l-3 3v-3H6.857V1.714h13.714Z"/></symbol><symbol id="logoK" viewBox="0 0 24 24"><path d="M1.333 0h8v5.333H12V2.667h2.667V0h8v8H20v2.667h-2.667v2.666H20V16h2.667v8h-8v-2.667H12v-2.666H9.333V24h-8Z"/></symbol></svg>
 <header>
-  <div id="sT"><svg class="logo" aria-hidden="true"><use href="#logoT"/></svg><span role="status">Twitch: off</span></div>
-  <div id="sK"><svg class="logo" aria-hidden="true"><use href="#logoK"/></svg><span role="status">Kick: off</span></div>
+  <div id="sT" role="status"><svg class="logo" aria-hidden="true"><use href="#logoT"/></svg><span class="sr">Twitch:</span><span>off</span></div>
+  <div id="sK" role="status"><svg class="logo" aria-hidden="true"><use href="#logoK"/></svg><span class="sr">Kick:</span><span>off</span></div>
+  <button id="gear" aria-controls="settings" aria-expanded="true">Settings</button>
 </header>
 <ul id="chat"></ul>
-<div id="waiting"></div>
-<footer>
+<div id="band" class="off"><div id="now"></div><div id="waiting"></div></div>
+<section id="settings" aria-label="Settings">
   <div id="names">
     <label>Twitch name<input id="nT" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false"></label>
     <label>Kick name<input id="nK" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false"></label>
   </div>
-  <button id="start">START</button>
-  <button id="pause">PAUSE</button>
+  <label>Voice <select id="voice"></select></label>
+  <label>Sound <select id="sound"><option value="1">Normal</option><option value="0">Deep monster</option><option value="2">Squeaky mouse</option></select></label>
+  <label><span>Say who is talking<small>Subs and gifts always say the name</small></span><input type="checkbox" id="say"></label>
+  <label><span>Voice control<small>Say "pause chat" or "resume chat". Uses the mic, so keep it off if you stream from this phone</small></span><input type="checkbox" id="mic"></label>
+  <label><span>Pause while people are talking<small>Uses the mic too</small></span><input type="checkbox" id="auto"></label>
+  <label><span>Try to keep reading in other apps<small>Also when the phone is locked. This is an experiment</small></span><input type="checkbox" id="lock"></label>
+  <button id="test">Play a test</button>
+</section>
+<footer>
+  <button id="pause">Pause</button>
   <button id="skip">Skip all</button>
-  <button id="test">Test</button>
-  <label><input type="checkbox" id="say"> Say who is talking (subs and gifts always say the name)</label>
-  <label><input type="checkbox" id="mic"> Voice control: say "pause chat" or "resume chat". Uses the mic, so keep it off if you stream from this phone</label>
-  <label><input type="checkbox" id="auto"> Pause by itself while people are talking (uses the mic too)</label>
-  <label><input type="checkbox" id="lock"> Try to keep reading in other apps and when the phone is locked (experiment)</label>
+  <button id="start">Start</button>
 </footer>
 <script type="module">
 import { parseTwitch, parseKick, createLine } from "./chat.js";
@@ -97,11 +155,12 @@ function picture({ word, picture }) {
   img.src = picture;
   return img;
 }
+const message = item => parts(item).map(p => (typeof p === "string" ? p : picture(p)));
+const event = item => item.event + (item.text ? ": " : "");
 function receive(item) {
   if (!item) return;
-  const message = parts(item).map(p => (typeof p === "string" ? p : picture(p)));
-  if (item.event) row(item.p + " event", logo(item.p), item.event + (item.text ? ": " : ""), ...message);
-  else row(item.p, logo(item.p), el("b", "", item.user), ...message);
+  if (item.event) row(item.p + " event", logo(item.p), event(item), ...message(item));
+  else row(item.p, logo(item.p), el("b", "", item.user), ...message(item));
   if (document.hidden) away.came++;
   if (on && !RADIO) { line.push(item); next(); }
 }
@@ -113,24 +172,54 @@ $("say").checked = localStorage.getItem("say") !== "off"; // remembered on this 
 function sayNames() { line.names = $("say").checked; if (RADIO && on) tellPC($("say").checked ? "names-on" : "names-off"); }
 $("say").onchange = () => { localStorage.setItem("say", $("say").checked ? "on" : "off"); sayNames(); };
 sayNames();
+
+// The voices this phone has. Siri's own voices are not shared with web pages.
+const voices = () => speechSynthesis.getVoices().filter(v => /^en\b/i.test(v.lang));
+function fillVoices() {
+  $("voice").replaceChildren(new Option("Phone's normal voice", ""), ...voices().map(v => new Option(`${v.name} (${v.lang})`, v.voiceURI)));
+  $("voice").value = localStorage.getItem("voice") ?? "";
+  if ($("voice").selectedIndex < 0) $("voice").selectedIndex = 0; // that voice was removed from the phone
+}
+if (RADIO) for (const id of ["voice", "sound"]) $(id).parentElement.remove(); // the PC makes the voice there
+else {
+  fillVoices();
+  speechSynthesis.onvoiceschanged = fillVoices; // phones load the list a moment later
+  $("sound").value = localStorage.getItem("sound") ?? "1";
+  for (const id of ["voice", "sound"]) $(id).onchange = () => { localStorage.setItem(id, $(id).value); if (!speaking) speak("This is how I read your chat"); };
+}
 let paused = null; // null, "you" or "auto"
 let ownVoice = []; // what the reader said in the last 10 s, so the mic can ignore it
 
+// The band: what is being read right now. When it's done the line stays, without colour, until the next one.
+let shown = null;
 function showLine() {
-  const why = { you: "PAUSED", auto: "Paused: people are talking" }[paused];
-  $("waiting").textContent = [why, line.size && line.size + " waiting"].filter(Boolean).join(" · ");
-  $("pause").textContent = paused ? "RESUME" : "PAUSE";
-  $("pause").className = paused ? "on" : "";
+  const item = speaking?.item;
+  const fixed = !on && !speaking ? "Tap Start to hear your chat" : paused === "auto" ? "Paused while people talk" : paused ? "Paused" : RADIO && on ? "Your PC is reading chat" : null;
+  const what = fixed ?? item ?? speaking?.text ?? (shown?.user ? shown : "Listening for chat");
+  $("band").className = !on ? "off" : paused ? "paused" : item?.event ? "paid" : item?.p ?? "";
+  if (what !== shown) {
+    shown = what;
+    const before = what.user ? (what.event ? event(what) : "") : what, caption = el("p", "", before), who = el("div", "who", "");
+    if (what.user) { caption.append(...message(what)); who.append(logo(what.p), el("span", "", what.event ? "" : what.user)); }
+    if ((before + (what.text ?? "")).length > 34) caption.className = "long";
+    $("now").replaceChildren(...(what.user ? [who] : []), caption);
+  }
+  $("waiting").textContent = line.size ? line.size + " waiting" : "";
+  $("pause").textContent = paused ? "Resume" : "Pause";
 }
 function next() {
   const words = !speaking && line.take();
-  if (words) speak(words);
+  if (words) speak(words, line.current);
   showLine();
 }
-function speak(words) {
+function speak(words, item) {
   const u = speaking = new SpeechSynthesisUtterance(words);
-  u.lang = "en-US";
+  u.item = item;
+  const voice = voices().find(v => v.voiceURI === $("voice")?.value);
+  if (voice) u.voice = voice;
+  u.lang = voice?.lang ?? "en-US";
   u.rate = line.speed;
+  u.pitch = +($("sound")?.value ?? 1);
   const said = { words, until: Infinity };
   ownVoice.push(said);
   const done = () => { if (document.hidden) away.read++; said.until = Date.now() + 10000; if (speaking !== u) return; clearTimeout(stuck); speaking = null; line.done(); next(); };
@@ -138,6 +227,7 @@ function speak(words) {
   // iPhones sometimes never say "finished"; move on so the line can't freeze
   stuck = setTimeout(() => { speechSynthesis.cancel(); done(); }, 5000 + words.length * 150);
   speechSynthesis.speak(u);
+  showLine();
 }
 function cutOff() {
   clearTimeout(stuck);
@@ -239,7 +329,7 @@ $("pause").onclick = () => { if (paused) { autoReady = false; resume(); } else p
 const hooks = {
   onItem: receive,
   onNote: t => row("note", t),
-  onStatus(label, ok, text) { const box = $("s" + label[0]); box.className = ok ? "on" : ""; box.lastElementChild.textContent = `${label}: ${text}`; },
+  onStatus(label, ok, text) { const box = $("s" + label[0]); box.className = ok ? "on" : on ? "bad" : ""; box.lastElementChild.textContent = text; },
 };
 let twitch = null, kick = null, visit = 0;
 
@@ -271,13 +361,13 @@ async function connect() {
   if (!k) return;
   hooks.onStatus("Kick", false, "connecting…");
   const mine = ++visit;
-  while (on && mine === visit) { // keep trying until Kick answers or STOP is tapped
+  while (on && mine === visit) { // keep trying until Kick answers or Stop is tapped
     try {
       const ids = await kickIds(k);
       if (!on || mine !== visit) return;
       if (ids) return (kick = connectKick(...ids, hooks)).open();
       hooks.onStatus("Kick", false, "not found");
-      return row("note", "There is no kick.com/" + k + ". Tap STOP and check the name.");
+      return row("note", "There is no kick.com/" + k + ". Tap Stop and check the name.");
     } catch (e) {
       console.warn("Kick name lookup", e);
       await new Promise(r => setTimeout(r, 5000));
@@ -322,16 +412,23 @@ function lockMode() { on && $("lock")?.checked ? silence.play().catch(e => row("
 if (!RADIO) $("lock").onchange = lockMode;
 
 // ---------- buttons ----------
+function openSettings(open) {
+  $("settings").hidden = !open;
+  $("gear").setAttribute("aria-expanded", open);
+  $("chat").scrollTop = $("chat").scrollHeight;
+}
+$("gear").onclick = () => openSettings($("settings").hidden);
 $("start").onclick = () => {
   if (!on && !RADIO) {
     const names = [$("nT"), $("nK")].map(n => clean(n.value)).filter(Boolean);
-    if (!names.length) return row("note", "Type your Twitch name, your Kick name, or both. Then tap START.");
+    if (!names.length) return row("note", "Type your Twitch name, your Kick name, or both. Then tap Start.");
     if (!names.every(valid)) return row("note", "That name doesn't look right. Use only the channel name.");
   }
   on = !on;
-  $("start").textContent = on ? "STOP" : "START";
-  $("start").className = on ? "on" : "";
+  $("start").textContent = on ? "Stop" : "Start";
+  document.body.classList.toggle("live", on);
   if (!RADIO) $("names").hidden = on;
+  openSettings(!on); // more room for chat while it runs
   paused = null;
   line.resume();
   hush();
@@ -349,6 +446,7 @@ $("test").onclick = async () => {
   if (RADIO) tellPC("test");
   for (const s of samples) receive(s.twitch ? parseTwitch(s.twitch) : parseKick(s.kick));
 };
+showLine();
 </script>
 </body>
 </html>

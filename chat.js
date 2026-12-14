@@ -91,6 +91,12 @@ export function parseKick(raw) {
   return null;
 }
 
+// Spam made short: "W W W W W" -> "W", "SUB NOW SUB NOW SUB NOW" -> "SUB NOW", "hahahahaha" -> "haha". Numbers stay as they are.
+const chatWords = item => spoken(item).replace(/https?:\/\/\S+/g, "link")
+  .replace(/(^|\s)(\S.{0,60}?)(?:\s+\2){2,}(?=\s|$)/gi, "$1$2")
+  .replace(/([^\d\s]{1,4}?)\1{3,}/gi, "$1$1");
+const person = item => item.p + item.user.toLowerCase();
+
 // The name rule: say the name only when the person talking changes.
 // Same name on Twitch and on Kick counts as two people. After an announcement the next message gets its name again.
 // Only the start of a very long message is read (one bot message can take 25 s and hold up everyone else).
@@ -98,14 +104,15 @@ export function parseKick(raw) {
 export function createTalker(names = () => true) {
   let last = null;
   return item => {
-    let text = spoken(item).replace(/https?:\/\/\S+/g, "link");
     if (item.event) {
+      const text = spoken(item).replace(/https?:\/\/\S+/g, "link");
       last = null;
       return text ? `${item.event}: ${text}` : item.event;
     }
+    let text = chatWords(item);
     if (text.length > 120) text = text.slice(0, 120).replace(/\s+\S*$/, "");
     if (!names()) { last = null; return text; }
-    const key = item.p + item.user.toLowerCase();
+    const key = person(item);
     const same = key === last;
     last = key;
     return same ? text : `${item.user} says: ${text}`;
@@ -114,11 +121,14 @@ export function createTalker(names = () => true) {
 
 // Messages waiting to be read. Used by the page and by the PC radio.
 // It stays close to live: reads faster when messages pile up, and skips chat older than 10 s (it's still on screen).
-// Subs, gifts and bits are never skipped.
-const TOO_OLD = 10000;
+// Spam: the same words are read once while they wait, the same person can't repeat them for 30 s,
+// and someone with more than 3 messages waiting keeps only the newest 3 and goes behind everyone else for 30 s. Subs, gifts and bits are never skipped.
+const TOO_OLD = 10000, REPEAT = 30000, PER_PERSON = 3;
 export function createLine(clock = Date.now) {
   let clockGap = Infinity; // phone clock minus the site's clock, so a phone with the wrong time doesn't skip everything
   let waiting = [], current = null, paused = false, names = true, talker = createTalker(() => names);
+  const recent = new Map(); // person + words -> when it was read
+  const flooded = new Map(); // person -> when they last sent too many
   const trim = () => { // after a pause: every sub, gift and bits, but only the 5 newest messages
     const old = new Set(waiting.filter(i => !i.event).slice(0, -5));
     waiting = waiting.filter(i => !old.has(i));
@@ -126,6 +136,7 @@ export function createLine(clock = Date.now) {
   return {
     get size() { return waiting.length; },
     get paused() { return paused; },
+    get current() { return current; }, // the message take() gave last
     set names(v) { names = v; },
     push(item) {
       if (!item.event && !spoken(item)) return; // only emotes: nothing to say
@@ -135,13 +146,26 @@ export function createLine(clock = Date.now) {
         clockGap = Math.min(clockGap, now - item.sent);
         item.at = item.sent + clockGap;
       }
+      if (!item.event) {
+        const words = chatWords(item).toLowerCase(), same = i => i && !i.event && chatWords(i).toLowerCase() === words;
+        if (same(current) || now - recent.get(person(item) + " " + words) < REPEAT) return;
+        const twin = waiting.find(same);
+        if (twin) { twin.at = Math.max(twin.at, item.at); return; }
+        const theirs = waiting.filter(i => !i.event && person(i) === person(item));
+        if (theirs.length >= PER_PERSON) { flooded.set(person(item), now); waiting.splice(waiting.indexOf(theirs[0]), 1); }
+      }
       waiting.push(item); if (paused) trim();
     },
     take() { // the next words to say, or null
       if (paused) return null;
       waiting = waiting.filter(i => i.event || clock() - i.at < TOO_OLD);
       if (!waiting.length) return null;
-      current = waiting.shift();
+      const first = waiting.findIndex(i => i.event || !(clock() - flooded.get(person(i)) < REPEAT));
+      current = waiting.splice(Math.max(0, first), 1)[0];
+      if (!current.event) {
+        for (const [key, at] of recent) if (clock() - at >= REPEAT) recent.delete(key);
+        recent.set(person(current) + " " + chatWords(current).toLowerCase(), clock());
+      }
       return talker(current);
     },
     get speed() { return Math.min(1.5, 1.1 + waiting.length * 0.1); }, // ask after take()
