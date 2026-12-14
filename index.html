@@ -54,6 +54,7 @@
   <button id="pause">PAUSE</button>
   <button id="skip">Skip all</button>
   <button id="test">Test</button>
+  <label><input type="checkbox" id="say"> Say who is talking (subs and gifts always say the name)</label>
   <label><input type="checkbox" id="mic"> Voice control: say "pause chat" or "resume chat". Uses the mic, so keep it off if you stream from this phone</label>
   <label><input type="checkbox" id="auto"> Pause by itself while people are talking (uses the mic too)</label>
   <label><input type="checkbox" id="lock"> Try to keep reading when the phone is locked (experiment)</label>
@@ -107,6 +108,10 @@ function receive(item) {
 // ---------- voice: one at a time, the rest wait in line ----------
 const line = createLine();
 let speaking = null, stuck = 0;
+$("say").checked = localStorage.getItem("say") !== "off"; // remembered on this phone
+function sayNames() { line.names = $("say").checked; if (RADIO && on) tellPC($("say").checked ? "names-on" : "names-off"); }
+$("say").onchange = () => { localStorage.setItem("say", $("say").checked ? "on" : "off"); sayNames(); };
+sayNames();
 let paused = null; // null, "you" or "auto"
 let ownVoice = []; // what the reader said in the last 10 s, so the mic can ignore it
 
@@ -329,7 +334,7 @@ $("start").onclick = () => {
   hush();
   lockMode();
   on ? listen() : stopMic();
-  if (on) { if (RADIO) { tuneIn(); tellPC("start"); } else speak("Chat reader is on"); connect(); keepAwake(); }
+  if (on) { if (RADIO) { tuneIn(); tellPC("start"); sayNames(); } else speak("Chat reader is on"); connect(); keepAwake(); }
   else { radio.pause(); if (RADIO) tellPC("stop"); disconnect(); wake?.release(); wake = null; }
 };
 $("skip").onclick = () => { if (RADIO) tellPC("skip"); hush(); };

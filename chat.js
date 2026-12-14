@@ -92,7 +92,8 @@ export function parseKick(raw) {
 
 // The name rule: say the name only when the person talking changes.
 // Same name on Twitch and on Kick counts as two people. After an announcement the next message gets its name again.
-export function createTalker() {
+// names() false = never say it. Subs, gifts and bits always keep the name.
+export function createTalker(names = () => true) {
   let last = null;
   return item => {
     const text = spoken(item).replace(/https?:\/\/\S+/g, "link");
@@ -100,6 +101,7 @@ export function createTalker() {
       last = null;
       return text ? `${item.event}: ${text}` : item.event;
     }
+    if (!names()) { last = null; return text; }
     const key = item.p + item.user.toLowerCase();
     const same = key === last;
     last = key;
@@ -109,7 +111,7 @@ export function createTalker() {
 
 // Messages waiting to be read. Used by the page and by the PC radio.
 export function createLine() {
-  let waiting = [], current = null, paused = false, talker = createTalker();
+  let waiting = [], current = null, paused = false, names = true, talker = createTalker(() => names);
   const trim = () => { // after a pause: every sub, gift and bits, but only the 5 newest messages
     const old = new Set(waiting.filter(i => !i.event).slice(0, -5));
     waiting = waiting.filter(i => !old.has(i));
@@ -117,6 +119,7 @@ export function createLine() {
   return {
     get size() { return waiting.length; },
     get paused() { return paused; },
+    set names(v) { names = v; },
     push(item) {
       if (!item.event && !spoken(item)) return; // only emotes: nothing to say
       waiting.push(item); if (paused) trim();
@@ -134,7 +137,7 @@ export function createLine() {
       current = null;
       trim();
     },
-    resume() { paused = false; talker = createTalker(); },
+    resume() { paused = false; talker = createTalker(() => names); },
     clear() { waiting = []; current = null; },
   };
 }
