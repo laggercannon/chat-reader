@@ -6,6 +6,8 @@ Emotes (Twitch, Kick, 7TV, BTTV, FFZ) show as pictures and are not read out loud
 
 It only reads chat. No login, and it can't post anything.
 
+The last 300 messages stay on your phone. When you open the page it also shows recent chat you missed: Twitch's comes from recent-messages.robotty.de (a free service that isn't run by Twitch), Kick's from kick.com.
+
 Open https://laggercannon.github.io/chat-reader/ in Safari, type your channel names, tap Start. To hear pretend messages, open Settings and tap Play a test.
 
 Not made by Twitch or Kick; their logos only show which chat a message came from. Kick chat comes from the same feed kick.com uses, which could change.

@@ -1,5 +1,5 @@
 // Turns raw Twitch / Kick chat data into items, and items into what gets said out loud.
-// Item: {p: "T"|"K", user, text, emotes} for a chat message, plus event: "words to announce" for subs, gifts, bits,
+// Item: {p: "T"|"K", id, user, text, emotes} for a chat message, plus event: "words to announce" for subs, gifts, bits,
 // and sent: when it was typed (ms), if the site tells us.
 
 import { spoken } from "./emotes.js";
@@ -30,7 +30,7 @@ export function parseTwitch(line) {
   }));
   const user = t["display-name"] || t.login || m[2].split("!")[0];
   const full = (m[4] || "").replace(/^\x01ACTION (.*)\x01$/, "$1"), text = full.trim();
-  const item = { p: "T", user, text, emotes: twitchEmotes(t.emotes, full), sent: +t["tmi-sent-ts"] };
+  const item = { p: "T", id: t.id, user, text, emotes: twitchEmotes(t.emotes, full), sent: +t["tmi-sent-ts"] };
 
   if (m[3] === "PRIVMSG") {
     if (!t.bits) return text ? item : null;
@@ -71,7 +71,7 @@ export function parseKick(raw) {
   switch (e.event) {
     case "App\\Events\\ChatMessageEvent": {
       const text = kickText(d.content);
-      return text ? { p: "K", user: d.sender.username, text, emotes: kickEmotes(d.content), sent: Date.parse(d.created_at) } : null;
+      return text ? { p: "K", id: d.id, user: d.sender.username, text, emotes: kickEmotes(d.content), sent: Date.parse(d.created_at) } : null;
     }
     case "App\\Events\\SubscriptionEvent":
       return { p: "K", user: d.username, text: "", event: `${d.username} has just subbed${months(d.months)}` };

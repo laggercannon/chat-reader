@@ -131,6 +131,7 @@ const RADIO = q.has("radio");
 
 const $ = id => document.getElementById(id);
 let on = false;
+const KEEP = 300, seen = new Set(); // chat history: how many messages stay on this phone, and the ones already shown
 
 // ---------- screen ----------
 function row(cls, ...parts) {
@@ -139,7 +140,7 @@ function row(cls, ...parts) {
   li.className = cls;
   li.append(...parts);
   chat.append(li);
-  while (chat.children.length > 200) chat.firstChild.remove();
+  while (chat.children.length > KEEP + 20) chat.firstChild.remove();
   if (atBottom) chat.scrollTop = chat.scrollHeight;
 }
 function el(tag, cls, text) { const e = document.createElement(tag); e.className = cls; e.textContent = text; return e; }
@@ -157,10 +158,14 @@ function picture({ word, picture }) {
 }
 const message = item => parts(item).map(p => (typeof p === "string" ? p : picture(p)));
 const event = item => item.event + (item.text ? ": " : "");
-function receive(item) {
-  if (!item) return;
+function show(item) {
   if (item.event) row(item.p + " event", logo(item.p), event(item), ...message(item));
   else row(item.p, logo(item.p), el("b", "", item.user), ...message(item));
+}
+function receive(item) {
+  if (!item || seen.has(item.id)) return;
+  show(item);
+  remember(item);
   if (document.hidden) away.came++;
   if (on && !RADIO) { line.push(item); next(); }
 }
@@ -353,10 +358,12 @@ async function connect() {
   if (RADIO) {
     twitch = connectTwitch(ME.twitch, hooks);
     kick = connectKick(ME.kickRoom, ME.kickChannel, ME.kickUser, hooks);
+    openHistory(ME.twitch, "itsprovisionzz");
     return twitch.open(), kick.open();
   }
   const t = clean($("nT").value), k = clean($("nK").value);
   localStorage.setItem("twitch", t); localStorage.setItem("kick", k);
+  openHistory(t, k);
   if (t) (twitch = connectTwitch(t, hooks)).open();
   if (!k) return;
   hooks.onStatus("Kick", false, "connecting…");
@@ -379,6 +386,54 @@ function disconnect() {
   hooks.onStatus("Twitch", false, "off"); hooks.onStatus("Kick", false, "off");
 }
 
+// ---------- chat history: stays on this phone, and chat sent while the app was closed is filled in ----------
+let saved = [], saving = 0, hist = {};
+const pack = item => ({ ...item, sent: item.sent || Date.now(), emotes: [...(item.emotes ?? [])] });
+const unpack = item => ({ ...item, emotes: new Map(item.emotes) });
+function remember(item) {
+  if (item.pretend) return;
+  if (item.id) seen.add(item.id);
+  saved.push(pack(item));
+  if (saved.length > KEEP) saved = saved.slice(-KEEP);
+  clearTimeout(saving);
+  saving = setTimeout(save, 1000);
+}
+function save() { if (hist.key) try { localStorage.setItem(hist.key, JSON.stringify(saved)); } catch { /* phone storage full: history stops growing */ } }
+addEventListener("pagehide", save);
+function openHistory(t, k) {
+  const key = "history:" + t + "|" + k;
+  if (key !== hist.key) {
+    save();
+    hist = { key, t, k };
+    seen.clear();
+    saved = JSON.parse(localStorage.getItem(key) ?? "[]");
+    $("chat").replaceChildren();
+    if (saved.length) row("note", "Earlier chat");
+    for (const item of saved) { if (item.id) seen.add(item.id); show(unpack(item)); }
+  }
+  catchUp();
+}
+// Twitch and Kick both keep the last few minutes of chat; show what came in while this page wasn't running.
+// Shown only, never read out loud. shortcut: anything older than the newest saved message is skipped, so a gap
+// that lands between two live messages stays a gap; fine while Twitch/Kick only give back the last ~100 messages.
+async function catchUp() {
+  const { t, k, key } = hist, since = saved.at(-1)?.sent ?? 0;
+  const json = url => fetch(url).then(r => r.json());
+  const kickChannel = RADIO ? ME.kickChannel : k && (await kickIds(k).catch(() => null))?.[1];
+  const lists = await Promise.all([
+    t && json("https://recent-messages.robotty.de/api/v2/recent-messages/" + t + "?limit=100").then(d => d.messages.map(parseTwitch)),
+    kickChannel && json("https://kick.com/api/v2/channels/" + kickChannel + "/messages")
+      .then(d => d.data.messages.map(m => parseKick(JSON.stringify({ event: "App\\Events\\ChatMessageEvent", data: m })))),
+  ].map(p => Promise.resolve(p).catch(() => [])));
+  if (key !== hist.key) return; // other names were typed meanwhile
+  const missed = lists.flat().filter(i => i?.sent > since && !seen.has(i.id)).sort((a, b) => a.sent - b.sent);
+  if (!missed.length) return;
+  row("note", saved.length ? "Chat from while you were away" : "Earlier chat");
+  for (const item of missed) { show(item); remember(item); }
+}
+if (RADIO) openHistory(ME.twitch, "itsprovisionzz");
+else if ($("nT").value || $("nK").value) openHistory(clean($("nT").value), clean($("nK").value));
+
 setInterval(() => { twitch?.check(); kick?.check(); }, 5000);
 addEventListener("online", () => { twitch?.open(); kick?.open(); });
 addEventListener("offline", () => { if (on) row("note", "Phone signal lost. Messages sent while it's gone won't show here."); });
@@ -396,6 +451,7 @@ document.addEventListener("visibilitychange", () => {
   if (document.hidden) { hiddenAt = Date.now(); away.came = away.read = 0; return; }
   row("note", `Back after ${Math.round((Date.now() - hiddenAt) / 1000)} s away. Messages that came in: ${away.came}.` + (RADIO ? "" : ` Read out loud: ${away.read}.`));
   keepAwake(); twitch?.check(); kick?.check(); next();
+  if (hist.key) catchUp();
 });
 
 // A silent sound on repeat is the one trick that may stop iOS from pausing the page.
@@ -444,7 +500,11 @@ $("test").onclick = async () => {
   const { samples } = await import("./samples.js");
   row("note", "Test: pretend messages, nobody really sent these");
   if (RADIO) tellPC("test");
-  for (const s of samples) receive(s.twitch ? parseTwitch(s.twitch) : parseKick(s.kick));
+  for (const s of samples) {
+    const item = s.twitch ? parseTwitch(s.twitch) : parseKick(s.kick);
+    if (item) item.pretend = true; // shown and read, but not kept in the history
+    receive(item);
+  }
 };
 showLine();
 </script>
