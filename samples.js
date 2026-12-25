@@ -1,8 +1,14 @@
-// Pretend messages in Twitch's and Kick's real format. Used by the Test button and by test.mjs.
+// Pretend messages in Twitch's, Kick's and TikTok's real format. Used by the Test button and by test.mjs.
+import { parseTwitch, parseKick, parseTikTok } from "./chat.js";
+export const parseSample = s => (s.twitch ? parseTwitch(s.twitch) : s.kick ? parseKick(s.kick) : parseTikTok(s.tiktok));
+
 const tw = (user, text, extra = "") => ({ twitch: `@badge-info=;badges=;color=#0000FF;display-name=${user};emotes=;id=x;mod=0;${extra}room-id=1;user-id=1 :${user.toLowerCase()}!u@u.tmi.twitch.tv PRIVMSG #itsprovisionzz :${text}` });
 const notice = (user, id, extra = "", text = "") => ({ twitch: `@badge-info=;badges=;color=;display-name=${user};emotes=;id=x;login=${user.toLowerCase()};mod=0;msg-id=${id};${extra}room-id=1;system-msg=x;user-id=1 :tmi.twitch.tv USERNOTICE #itsprovisionzz${text && " :" + text}` });
 const ki = (event, channel, data) => ({ kick: JSON.stringify({ event, data: JSON.stringify(data), channel }) });
 const kc = (user, content) => ki("App\\Events\\ChatMessageEvent", "chatrooms.4011621.v2", { id: "x", chatroom_id: 4011621, content, type: "message", sender: { id: 1, username: user, slug: user.toLowerCase(), identity: { color: "#FF2C56", badges: [] } } });
+const tt = (type, nickname, data) => ({ tiktok: { type, data: { common: { msgId: "x", createTime: "0" }, user: { uniqueId: nickname.toLowerCase(), nickname }, ...data } } });
+const tc = (nickname, comment, emotes = []) => tt("WebcastChatMessage", nickname, { comment, emotes });
+const tg = (nickname, giftName, giftType, repeatCount, repeatEnd) => tt("WebcastGiftMessage", nickname, { giftDetails: { giftName, giftType }, repeatCount, repeatEnd });
 
 const all = [
   // Pro's own example, then the same name on Kick, then back to Twitch
@@ -34,6 +40,13 @@ const all = [
   [ki("GiftedSubscriptionsEvent", "chatroom_4011621", { gifted_usernames: ["a", "b"], gifter_username: "KickWhale", gifted_total: 50, correlation_id: "z" }), "KickWhale gifted you 50 subs"],
   [ki("GiftedSubscriptionsEvent", "chatroom_4011621", { gifted_usernames: ["c", "d"], gifter_username: "KickWhale", gifted_total: 50, correlation_id: "z" }), null],
   [ki("KicksGifted", "channel_4022391", { message: "lets go", sender: { id: 1, username: "KickSpender" }, gift: { gift_id: "rage_quit", name: "Rage Quit", amount: 500 } }), "KickSpender has just sent 500 Kicks: lets go"],
+  // TikTok chat, gifts, super fans
+  [tc("itsprovisionzz", "Hi from TikTok"), "itsprovisionzz says: Hi from TikTok"],
+  [tc("🌸 TikFan 🌸", "that was crazy [laughcry][wow]"), "TikFan says: that was crazy"],
+  [tg("TikGifter", "Rose", 1, 3, 0), null],
+  [tg("TikGifter", "Rose", 1, 5, 1), "TikGifter has just sent 5 Roses"],
+  [tg("TikGifter", "Galaxy", 2, 1, 0), "TikGifter has just sent 1 Galaxy"],
+  [{ tiktok: { type: "superFan", data: { content: { piecesList: [{ stringValue: "" }, { userValue: { user: { uniqueId: "bigfan", nickname: "BigFan" } } }] } } } }, "BigFan is now a super fan"],
 ];
 export const samples = all.map(a => a[0]);
 export const expected = all.map(a => a[1]);

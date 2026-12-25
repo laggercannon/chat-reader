@@ -11,18 +11,18 @@
 <meta name="theme-color" content="#2d343c" media="(prefers-color-scheme: dark)">
 <style>
   /* Look: Pro's video captions. The line being read sits in the band like a caption (same font, white with a black outline).
-     Everything else is plain, so the band's colour means something: purple = Twitch, green = Kick, gold = subs, gifts and bits, red = paused. */
+     Everything else is plain, so the band's colour means something: purple = Twitch, green = Kick, cyan = TikTok (its pink looks like the red of paused), gold = subs, gifts and bits, red = paused. */
   @font-face { font-family: Caption; src: url(caption.woff) format("woff"); font-display: swap; } /* Montserrat Black, see font-license.txt */
   :root {
     --page: #ffffff; --panel: #e7eaed; --line: #c6ccd2; --edge: #77818b; --ink: #15191d; --mute: #525c66; --on-ink: #ffffff;
-    --twitch: #9146ff; --kick: #53fc18; --gold: #ffc21a; --red: #d62b1f;
-    --twitch-name: #6b21d8; --kick-name: #1b7300; --bad: #b81d12; --paid: #ffebb0;
+    --twitch: #9146ff; --kick: #53fc18; --tiktok: #25f4ee; --gold: #ffc21a; --red: #d62b1f;
+    --twitch-name: #6b21d8; --kick-name: #1b7300; --tiktok-name: #006d74; --bad: #b81d12; --paid: #ffebb0;
     color-scheme: light;
   }
   @media (prefers-color-scheme: dark) {
     :root {
       --page: #1f242a; --panel: #2d343c; --line: #46505a; --edge: #8a95a0; --ink: #f3f5f7; --mute: #b0bac4; --on-ink: #15191d;
-      --twitch-name: #cbaaff; --kick-name: #6dff38; --bad: #ff9a8c; --paid: #54430f;
+      --twitch-name: #cbaaff; --kick-name: #6dff38; --tiktok-name: #4df5f0; --bad: #ff9a8c; --paid: #54430f;
       color-scheme: dark;
     }
   }
@@ -34,11 +34,12 @@
   :focus-visible { outline: 3px solid var(--twitch); outline-offset: 2px; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .logo { width: 20px; height: 20px; fill: currentColor; flex: none; }
-  .T .logo, #sT .logo { color: var(--twitch-name); } .K .logo, #sK .logo { color: var(--kick-name); }
+  .T .logo, #sT .logo { color: var(--twitch-name); } .K .logo, #sK .logo { color: var(--kick-name); } .M .logo, #sM .logo { color: var(--tiktok-name); }
 
-  header { display: flex; align-items: center; gap: 16px; padding: 4px 4px 4px 14px; background: var(--panel); font-size: 15px; }
-  header div { display: flex; align-items: center; gap: 7px; color: var(--mute); }
-  header div.on { color: var(--ink); } header div.bad { color: var(--bad); font-weight: 600; }
+  header { display: flex; align-items: center; gap: 14px; padding: 4px 4px 4px 14px; background: var(--panel); font-size: 15px; }
+  header div { display: flex; align-items: center; gap: 7px; min-width: 20px; color: var(--mute); }
+  header div span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  header div.on { color: var(--ink); flex: none; } header div.bad { color: var(--bad); font-weight: 600; }
   header button { margin-left: auto; min-height: 44px; padding: 0 12px; background: none; font-size: 15px; }
 
   #chat { flex: 1; min-height: 0; overflow-y: auto; margin: 0; padding: 6px 0; list-style: none; }
@@ -46,19 +47,19 @@
   #chat .logo { position: absolute; left: 14px; top: 8px; }
   #chat b { margin-right: 7px; }
   #chat img { height: 30px; vertical-align: middle; }
-  .T b { color: var(--twitch-name); } .K b { color: var(--kick-name); }
+  .T b { color: var(--twitch-name); } .K b { color: var(--kick-name); } .M b { color: var(--tiktok-name); }
   #chat li.event { background: var(--paid); font-weight: 600; padding-block: 9px; margin: 4px 0; }
   #chat li.event .logo { color: inherit; top: 12px; }
   #chat li.note { padding-left: 14px; color: var(--mute); font-size: 15px; }
 
   #band { flex: none; position: relative; height: 136px; padding: 10px 14px; display: flex; flex-direction: column; justify-content: center; gap: 4px;
     overflow: hidden; background: var(--panel); transition: background-color .12s; }
-  #band.off { background: linear-gradient(100deg, var(--twitch) 50%, var(--kick) 50%); }
-  #band.T { background: #7f33f0; } #band.K { background: var(--kick); } #band.paid { background: var(--gold); } #band.paused { background: var(--red); }
+  #band.off { background: linear-gradient(100deg, var(--twitch) 34%, var(--kick) 34% 67%, var(--tiktok) 67%); }
+  #band.T { background: #7f33f0; } #band.K { background: var(--kick); } #band.M { background: var(--tiktok); } #band.paid { background: var(--gold); } #band.paused { background: var(--red); }
   #band .who { display: flex; align-items: center; gap: 7px; padding-right: 90px; font-size: 16px; font-weight: 700; color: var(--ink); }
   #band .who span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #band .who .logo { color: inherit; }
-  #band.T .who, #band.T #waiting, #band.paused #waiting { color: #fff; } #band:is(.K, .paid) :is(.who, #waiting) { color: #15191d; }
+  #band.T .who, #band.T #waiting, #band.paused #waiting { color: #fff; } #band:is(.K, .M, .paid) :is(.who, #waiting) { color: #15191d; }
   #band p { margin: 0; font: 33px/1.12 Caption, "Arial Black", sans-serif; color: #fff; -webkit-text-stroke: 6px #000; paint-order: stroke fill; stroke-linejoin: round;
     display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; padding: 3px; margin: -3px; animation: pop .14s ease-out; }
   #band p.long { font-size: 23px; -webkit-text-stroke-width: 5px; -webkit-line-clamp: 3; }
@@ -73,6 +74,7 @@
   #settings small { display: block; color: var(--mute); font-size: 14px; }
   #names { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 6px 0 12px; }
   #settings #names label { display: block; border: 0; padding: 0; }
+  #names small { grid-column: 1 / -1; } #names a { color: inherit; }
   #settings input:not([type=checkbox]), select { width: 100%; min-height: 44px; padding: 0 10px; border: 1px solid var(--edge); border-radius: 6px; background: var(--page); color: var(--ink); font: inherit; }
   select { flex: 0 1 68%; min-width: 0; }
   input[type=checkbox] { flex: none; width: 28px; height: 28px; margin: 0; accent-color: var(--twitch); }
@@ -91,10 +93,11 @@
 </style>
 </head>
 <body>
-<svg style="display:none"><symbol id="logoT" viewBox="0 0 24 24"><path d="M11.571 4.714h1.715v5.143H11.57zm4.715 0H18v5.143h-1.714zM6 0L1.714 4.286v15.428h5.143V24l4.286-4.286h3.428L22.286 12V0zm14.571 11.143l-3.428 3.428h-3.429l-3 3v-3H6.857V1.714h13.714Z"/></symbol><symbol id="logoK" viewBox="0 0 24 24"><path d="M1.333 0h8v5.333H12V2.667h2.667V0h8v8H20v2.667h-2.667v2.666H20V16h2.667v8h-8v-2.667H12v-2.666H9.333V24h-8Z"/></symbol></svg>
+<svg style="display:none"><symbol id="logoT" viewBox="0 0 24 24"><path d="M11.571 4.714h1.715v5.143H11.57zm4.715 0H18v5.143h-1.714zM6 0L1.714 4.286v15.428h5.143V24l4.286-4.286h3.428L22.286 12V0zm14.571 11.143l-3.428 3.428h-3.429l-3 3v-3H6.857V1.714h13.714Z"/></symbol><symbol id="logoK" viewBox="0 0 24 24"><path d="M1.333 0h8v5.333H12V2.667h2.667V0h8v8H20v2.667h-2.667v2.666H20V16h2.667v8h-8v-2.667H12v-2.666H9.333V24h-8Z"/></symbol><symbol id="logoM" viewBox="0 0 24 24"><path d="M12.525.02c1.31-.02 2.61-.01 3.91-.02.08 1.53.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.05-2.89-.35-4.2-.97-.57-.26-1.1-.59-1.62-.93-.01 2.92.01 5.84-.02 8.75-.08 1.4-.54 2.79-1.35 3.94-1.31 1.92-3.58 3.17-5.91 3.21-1.43.08-2.86-.31-4.08-1.03-2.02-1.19-3.44-3.37-3.65-5.71-.02-.5-.03-1-.01-1.49.18-1.9 1.12-3.72 2.58-4.96 1.66-1.44 3.98-2.13 6.15-1.72.02 1.48-.04 2.96-.04 4.44-.99-.32-2.15-.23-3.02.37-.63.41-1.11 1.04-1.36 1.75-.21.51-.15 1.07-.14 1.61.24 1.64 1.82 3.02 3.5 2.87 1.12-.01 2.19-.66 2.77-1.61.19-.33.4-.67.41-1.06.1-1.79.06-3.57.07-5.36.01-4.03-.01-8.05.02-12.07z"/></symbol></svg>
 <header>
   <div id="sT" role="status"><svg class="logo" aria-hidden="true"><use href="#logoT"/></svg><span class="sr">Twitch:</span><span>off</span></div>
   <div id="sK" role="status"><svg class="logo" aria-hidden="true"><use href="#logoK"/></svg><span class="sr">Kick:</span><span>off</span></div>
+  <div id="sM" role="status"><svg class="logo" aria-hidden="true"><use href="#logoM"/></svg><span class="sr">TikTok:</span><span>off</span></div>
   <button id="gear" aria-controls="settings" aria-expanded="true">Settings</button>
 </header>
 <ul id="chat"></ul>
@@ -103,6 +106,9 @@
   <div id="names">
     <label>Twitch name<input id="nT" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false"></label>
     <label>Kick name<input id="nK" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false"></label>
+    <label>TikTok name<input id="nM" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false"></label>
+    <label>TikTok key<input id="key" type="password" autocomplete="off"></label>
+    <small>TikTok only works with a free key from <a href="https://www.eulerstream.com" target="_blank" rel="noopener">eulerstream.com</a>. The key is saved on this phone only.</small>
   </div>
   <label>Voice <select id="voice"></select></label>
   <label>Sound <select id="sound"><option value="1">Normal</option><option value="0">Deep monster</option><option value="2">Squeaky mouse</option></select></label>
@@ -118,12 +124,12 @@
   <button id="start">Start</button>
 </footer>
 <script type="module">
-import { parseTwitch, parseKick, createLine } from "./chat.js";
+import { parseTwitch, parseKick, createLine } from "./chat.js"; // chat history reads these two
 import { parts } from "./emotes.js";
 import { command, createTalkMeter } from "./voice.js";
-import { connectTwitch, connectKick, ME } from "./connect.js";
+import { connectTwitch, connectKick, connectTikTok, ME } from "./connect.js";
 
-// A link can fill in the names: ?twitch=name&kick=name
+// A link can fill in the names: ?twitch=name&kick=name&tiktok=name
 const q = new URLSearchParams(location.search);
 // Radio mode (radio.mjs opens the page with ?radio): the PC makes the voice and this page only plays it,
 // because iPhones keep playing a live audio stream in other apps and when locked, but pause a talking page.
@@ -131,6 +137,7 @@ const RADIO = q.has("radio");
 
 const $ = id => document.getElementById(id);
 let on = false;
+const SITES = { T: "Twitch", K: "Kick", M: "TikTok" };
 const KEEP = 300, seen = new Set(); // chat history: how many messages stay on this phone, and the ones already shown
 
 // ---------- screen ----------
@@ -146,7 +153,7 @@ function row(cls, ...parts) {
 function el(tag, cls, text) { const e = document.createElement(tag); e.className = cls; e.textContent = text; return e; }
 function logo(p) {
   const svg = document.querySelector("#s" + p + " svg").cloneNode(true);
-  svg.removeAttribute("aria-hidden"); svg.setAttribute("role", "img"); svg.setAttribute("aria-label", p === "T" ? "Twitch" : "Kick");
+  svg.removeAttribute("aria-hidden"); svg.setAttribute("role", "img"); svg.setAttribute("aria-label", SITES[p]);
   return svg;
 }
 function picture({ word, picture }) {
@@ -334,15 +341,20 @@ $("pause").onclick = () => { if (paused) { autoReady = false; resume(); } else p
 const hooks = {
   onItem: receive,
   onNote: t => row("note", t),
-  onStatus(label, ok, text) { const box = $("s" + label[0]); box.className = ok ? "on" : on ? "bad" : ""; box.lastElementChild.textContent = text; },
+  onStatus(label, ok, text) {
+    const box = $("s" + Object.keys(SITES).find(p => SITES[p] === label));
+    box.className = ok ? "on" : on && text !== "not live" ? "bad" : "";
+    box.lastElementChild.textContent = ok ? "on" : text;
+  },
 };
-let twitch = null, kick = null, visit = 0;
+let twitch = null, kick = null, tiktok = null, visit = 0;
 
-// Names are typed once and remembered on this phone. "kick.com/Bob", "@Bob" and "Bob" all work.
-const clean = v => v.trim().toLowerCase().replace(/[/?#]+$/, "").replace(/^.*[/@]/, "");
-const valid = v => /^[a-z0-9_-]{1,40}$/.test(v);
-for (const [id, key] of [["nT", "twitch"], ["nK", "kick"]]) $(id).value = q.get(key) ?? localStorage.getItem(key) ?? "";
-if (RADIO) { $("names").remove(); }
+// Names are typed once and remembered on this phone. "kick.com/Bob", "tiktok.com/@Bob/live", "@Bob" and "Bob" all work.
+const clean = v => v.trim().toLowerCase().replace(/[?#].*$/, "").replace(/\/+$/, "").replace(/\/live$/, "").replace(/^.*[/@]/, "");
+const valid = v => /^[a-z0-9_.-]{1,40}$/.test(v);
+for (const [id, key] of [["nT", "twitch"], ["nK", "kick"], ["nM", "tiktok"]]) $(id).value = q.get(key) ?? localStorage.getItem(key) ?? "";
+$("key").value = localStorage.getItem("tiktokKey") ?? ""; // never from the link: links get shared
+if (RADIO) { $("names").remove(); $("sM").hidden = true; } // shortcut: no TikTok in radio mode yet; the PC would need the key
 
 async function kickIds(name) { // Kick wants numbers, not names. They never change, so remember them
   const saved = localStorage.getItem("kick:" + name);
@@ -361,9 +373,11 @@ async function connect() {
     openHistory(ME.twitch, "itsprovisionzz");
     return twitch.open(), kick.open();
   }
-  const t = clean($("nT").value), k = clean($("nK").value);
-  localStorage.setItem("twitch", t); localStorage.setItem("kick", k);
-  openHistory(t, k);
+  const t = clean($("nT").value), k = clean($("nK").value), m = clean($("nM").value), key = $("key").value.trim();
+  localStorage.setItem("twitch", t); localStorage.setItem("kick", k); localStorage.setItem("tiktok", m); localStorage.setItem("tiktokKey", key);
+  $("sT").hidden = !t; $("sK").hidden = !k; $("sM").hidden = !m;
+  openHistory(t, k, m);
+  if (m) (tiktok = connectTikTok(m, key, hooks)).open();
   if (t) (twitch = connectTwitch(t, hooks)).open();
   if (!k) return;
   hooks.onStatus("Kick", false, "connecting…");
@@ -382,8 +396,8 @@ async function connect() {
   }
 }
 function disconnect() {
-  twitch?.off(); kick?.off(); twitch = kick = null;
-  hooks.onStatus("Twitch", false, "off"); hooks.onStatus("Kick", false, "off");
+  twitch?.off(); kick?.off(); tiktok?.off(); twitch = kick = tiktok = null;
+  for (const site of Object.values(SITES)) hooks.onStatus(site, false, "off");
 }
 
 // ---------- chat history: stays on this phone, and chat sent while the app was closed is filled in ----------
@@ -400,8 +414,8 @@ function remember(item) {
 }
 function save() { if (hist.key) try { localStorage.setItem(hist.key, JSON.stringify(saved)); } catch { /* phone storage full: history stops growing */ } }
 addEventListener("pagehide", save);
-function openHistory(t, k) {
-  const key = "history:" + t + "|" + k;
+function openHistory(t, k, m) {
+  const key = "history:" + t + "|" + k + (t || k ? "" : "|" + m); // adding TikTok later keeps the history you already have
   if (key !== hist.key) {
     save();
     hist = { key, t, k };
@@ -413,7 +427,7 @@ function openHistory(t, k) {
   }
   catchUp();
 }
-// Twitch and Kick both keep the last few minutes of chat; show what came in while this page wasn't running.
+// Twitch and Kick both keep the last few minutes of chat (TikTok doesn't); show what came in while this page wasn't running.
 // Shown only, never read out loud. shortcut: anything older than the newest saved message is skipped, so a gap
 // that lands between two live messages stays a gap; fine while Twitch/Kick only give back the last ~100 messages.
 async function catchUp() {
@@ -432,10 +446,10 @@ async function catchUp() {
   for (const item of missed) { show(item); remember(item); }
 }
 if (RADIO) openHistory(ME.twitch, "itsprovisionzz");
-else if ($("nT").value || $("nK").value) openHistory(clean($("nT").value), clean($("nK").value));
+else if ($("nT").value || $("nK").value || $("nM").value) openHistory(clean($("nT").value), clean($("nK").value), clean($("nM").value));
 
-setInterval(() => { twitch?.check(); kick?.check(); }, 5000);
-addEventListener("online", () => { twitch?.open(); kick?.open(); });
+setInterval(() => { twitch?.check(); kick?.check(); tiktok?.check(); }, 5000);
+addEventListener("online", () => { twitch?.open(); kick?.open(); tiktok?.open(); });
 addEventListener("offline", () => { if (on) row("note", "Phone signal lost. Messages sent while it's gone won't show here."); });
 
 // ---------- keep the screen on ----------
@@ -450,7 +464,7 @@ document.addEventListener("visibilitychange", () => {
   if (!on) return;
   if (document.hidden) { hiddenAt = Date.now(); away.came = away.read = 0; return; }
   row("note", `Back after ${Math.round((Date.now() - hiddenAt) / 1000)} s away. Messages that came in: ${away.came}.` + (RADIO ? "" : ` Read out loud: ${away.read}.`));
-  keepAwake(); twitch?.check(); kick?.check(); next();
+  keepAwake(); twitch?.check(); kick?.check(); tiktok?.check(); next();
   if (hist.key) catchUp();
 });
 
@@ -476,9 +490,10 @@ function openSettings(open) {
 $("gear").onclick = () => openSettings($("settings").hidden);
 $("start").onclick = () => {
   if (!on && !RADIO) {
-    const names = [$("nT"), $("nK")].map(n => clean(n.value)).filter(Boolean);
-    if (!names.length) return row("note", "Type your Twitch name, your Kick name, or both. Then tap Start.");
+    const names = [$("nT"), $("nK"), $("nM")].map(n => clean(n.value)).filter(Boolean);
+    if (!names.length) return row("note", "Type your Twitch, Kick or TikTok name. Then tap Start.");
     if (!names.every(valid)) return row("note", "That name doesn't look right. Use only the channel name.");
+    if ($("nM").value.trim() && !$("key").value.trim()) return row("note", "TikTok needs a key. Paste it next to your TikTok name, or clear the TikTok name to start without it.");
   }
   on = !on;
   $("start").textContent = on ? "Stop" : "Start";
@@ -497,11 +512,11 @@ $("skip").onclick = () => { if (RADIO) tellPC("skip"); hush(); };
 $("test").onclick = async () => {
   if (!on) $("start").click();
   if (!on) return;
-  const { samples } = await import("./samples.js");
+  const { samples, parseSample } = await import("./samples.js");
   row("note", "Test: pretend messages, nobody really sent these");
   if (RADIO) tellPC("test");
   for (const s of samples) {
-    const item = s.twitch ? parseTwitch(s.twitch) : parseKick(s.kick);
+    const item = parseSample(s);
     if (item) item.pretend = true; // shown and read, but not kept in the history
     receive(item);
   }

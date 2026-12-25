@@ -41,5 +41,6 @@ export function parts(item) {
 }
 
 const EMOJI = /[\p{Extended_Pictographic}\u{1F1E6}-\u{1F1FF}\u{1F3FB}-\u{1F3FF}\u{E0020}-\u{E007F}️‍⃣]/gu;
+const STICKER = /\[[a-z]+\]/gi; // TikTok's own emojis arrive as words: [laughcry]
 // The words to read out loud: no emotes, no emojis. Empty if there is nothing else.
-export const spoken = item => parts(item).map(p => (typeof p === "string" ? p : " ")).join("").replace(EMOJI, " ").replace(/\s+/g, " ").trim();
+export const spoken = item => parts(item).map(p => (typeof p === "string" ? p : " ")).join("").replace(item.p === "M" ? STICKER : "", " ").replace(EMOJI, " ").replace(/\s+/g, " ").trim();

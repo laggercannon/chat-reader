@@ -1,5 +1,5 @@
-// Turns raw Twitch / Kick chat data into items, and items into what gets said out loud.
-// Item: {p: "T"|"K", id, user, text, emotes} for a chat message, plus event: "words to announce" for subs, gifts, bits,
+// Turns raw Twitch / Kick / TikTok chat data into items, and items into what gets said out loud.
+// Item: {p: "T"|"K"|"M" (Twitch, Kick, TikTok), id, user, text, emotes} for a chat message, plus event: "words to announce" for subs, gifts, bits,
 // and sent: when it was typed (ms), if the site tells us.
 
 import { spoken } from "./emotes.js";
@@ -91,6 +91,44 @@ export function parseKick(raw) {
   return null;
 }
 
+// TikTok: one message as Euler Stream sends it. Its times come in seconds or in milliseconds.
+export function parseTikTok({ type, data: d }) {
+  const name = u => spoken({ text: u?.nickname || "" }) || u?.uniqueId || "Someone"; // the name TikTok shows, without its emojis
+  const item = { p: "M", id: d?.common?.msgId, user: name(d?.user), text: "", emotes: new Map() };
+  const time = +d?.common?.createTime;
+  if (time) item.sent = time < 1e11 ? time * 1000 : time;
+  switch (type) {
+    case "WebcastChatMessage": {
+      let text = d.comment || "";
+      [...(d.emotes ?? [])].sort((a, b) => b.placeInComment - a.placeInComment).forEach((e, i) => {
+        if (!e.emote?.image?.imageUrl) return;
+        item.emotes.set("emote" + i, e.emote.image.imageUrl);
+        text = text.slice(0, e.placeInComment) + ` emote${i} ` + text.slice(e.placeInComment);
+      });
+      item.text = text.replace(/\s+/g, " ").trim();
+      return item.text ? item : null;
+    }
+    case "WebcastEmoteChatMessage":
+      (d.emoteList ?? []).forEach((e, i) => { if (e.image?.url?.[0]) item.emotes.set("emote" + i, e.image.url[0]); });
+      item.text = [...item.emotes.keys()].join(" ");
+      return item.text ? item : null;
+    case "WebcastGiftMessage": {
+      if (d.giftDetails?.giftType === 1 && !d.repeatEnd) return null; // still tapping: announce once, with the total
+      const n = d.repeatCount || 1, gift = d.giftDetails?.giftName || "gift";
+      item.event = `${item.user} has just sent ${n} ${n > 1 ? gift.replace(/s?$/, "s") : gift}`;
+      return item;
+    }
+    case "superFan": { // TikTok's subs
+      const fan = [d.content, d.commonBarrageContent].flatMap(t => t?.piecesList ?? []).find(p => p.userValue?.user)?.userValue.user;
+      if (!fan) return null;
+      item.user = name(fan);
+      item.event = `${item.user} is now a super fan`;
+      return item;
+    }
+  }
+  return null;
+}
+
 // Spam made short: "W W W W W" -> "W", "SUB NOW SUB NOW SUB NOW" -> "SUB NOW", "hahahahaha" -> "haha". Numbers stay as they are.
 const chatWords = item => spoken(item).replace(/https?:\/\/\S+/g, "link")
   .replace(/(^|\s)(\S.{0,60}?)(?:\s+\2){2,}(?=\s|$)/gi, "$1$2")
@@ -98,7 +136,7 @@ const chatWords = item => spoken(item).replace(/https?:\/\/\S+/g, "link")
 const person = item => item.p + item.user.toLowerCase();
 
 // The name rule: say the name only when the person talking changes.
-// Same name on Twitch and on Kick counts as two people. After an announcement the next message gets its name again.
+// The same name on two sites counts as two people. After an announcement the next message gets its name again.
 // Only the start of a very long message is read (one bot message can take 25 s and hold up everyone else).
 // names() false = never say it. Subs, gifts and bits always keep the name.
 export function createTalker(names = () => true) {
