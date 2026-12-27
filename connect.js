@@ -47,7 +47,7 @@ function connection(label, { onStatus, onNote }, url, hello, ping, onData, silen
 
 export const connectTwitch = (name, hooks) => connection("Twitch", hooks, "wss://irc-ws.chat.twitch.tv:443",
   c => { // "justinfan" = read only, no login; it cannot post
-    c.send("CAP REQ :twitch.tv/tags twitch.tv/commands");
+    c.send("CAP REQ :twitch.tv/tags twitch.tv/commands twitch.tv/membership"); // membership = who joins and leaves
     c.send("NICK justinfan" + (10000 + Math.floor(Math.random() * 80000)));
     c.send("JOIN #" + name);
   },

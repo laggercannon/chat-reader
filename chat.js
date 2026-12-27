@@ -21,7 +21,16 @@ function twitchEmotes(tag, text) {
   return found;
 }
 
+// Twitch viewers coming and going (logged-in viewers only, sent in batches, so a few seconds to minutes late).
+// seen: "words to show": shown in the chat list, never read out loud, not kept in the history.
+function twitchViewer(line) {
+  const j = /^:([^!\s]+)!\S+ (JOIN|PART) #\S+$/.exec(line);
+  if (!j || /^justinfan\d+$/.test(j[1])) return null; // our own read-only login
+  return { p: "T", user: j[1], text: "", seen: j[2] === "JOIN" ? "joined your stream" : "stopped watching" };
+}
+
 export function parseTwitch(line) {
+  if (/^:\S+ (JOIN|PART) #/.test(line)) return twitchViewer(line);
   const m = /^@(\S+) :(\S+) (PRIVMSG|USERNOTICE) #\S+(?: :(.*))?$/.exec(line);
   if (!m) return null;
   const t = Object.fromEntries(m[1].split(";").map(kv => {

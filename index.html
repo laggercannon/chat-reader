@@ -50,6 +50,7 @@
   .T b { color: var(--twitch-name); } .K b { color: var(--kick-name); } .M b { color: var(--tiktok-name); }
   #chat li.event { background: var(--paid); font-weight: 600; padding-block: 9px; margin: 4px 0; }
   #chat li.event .logo { color: inherit; top: 12px; }
+  #chat li.seen { color: var(--mute); font-size: 15px; } #chat li.seen b { color: inherit; font-weight: 600; }
   #chat li.note { padding-left: 14px; color: var(--mute); font-size: 15px; }
 
   #band { flex: none; position: relative; height: 136px; padding: 10px 14px; display: flex; flex-direction: column; justify-content: center; gap: 4px;
@@ -166,12 +167,14 @@ function picture({ word, picture }) {
 const message = item => parts(item).map(p => (typeof p === "string" ? p : picture(p)));
 const event = item => item.event + (item.text ? ": " : "");
 function show(item) {
-  if (item.event) row(item.p + " event", logo(item.p), event(item), ...message(item));
+  if (item.seen) row(item.p + " seen", logo(item.p), el("b", "", item.user), item.seen);
+  else if (item.event) row(item.p + " event", logo(item.p), event(item), ...message(item));
   else row(item.p, logo(item.p), el("b", "", item.user), ...message(item));
 }
 function receive(item) {
   if (!item || seen.has(item.id)) return;
   show(item);
+  if (item.seen) return; // joined / stopped watching: shown only, never read or saved
   remember(item);
   if (document.hidden) away.came++;
   if (on && !RADIO) { line.push(item); next(); }
